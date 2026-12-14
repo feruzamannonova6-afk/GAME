@@ -16,7 +16,7 @@ before(async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'neon-test-'));
   app = createGameServer({ dataDir });
   await app.ready;
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => app.server.listen(0, '0.0.0.0', resolve));
   base = `http://127.0.0.1:${app.server.address().port}`;
 });
 
