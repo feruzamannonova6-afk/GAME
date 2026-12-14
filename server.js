@@ -17,7 +17,7 @@ const crypto = require('node:crypto');
 const { WebSocketServer } = require('ws');
 
 const ROOT = __dirname;
-const GAME_FILE = 'neon_core_ultra_3d_to_liq_o_yin_kody.html';
+const GAME_FILE = 'index.html';
 const DEFAULT_DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 
 // ===========================================================================
