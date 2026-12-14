@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#050b14" />
+<title>NEON CORE ULTRA 3D — Online Jamoaviy Jang</title>
+<style>
+  :root{
+    --bg:#050b14; --bg2:#0a1624; --panel:rgba(9,20,34,.86); --line:rgba(56,189,248,.24);
+    --cyan:#22d3ee; --cyan2:#0ea5e9; --magenta:#f43f5e; --gold:#fbbf24; --green:#34d399;
+    --text:#e6f4ff; --muted:#8ba7c2; --red:#ef4444; --blue:#38bdf8;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+    font-family:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;}
+  button{font-family:inherit;cursor:pointer;border:0;}
+  input,select{font-family:inherit;}
+  .hidden{display:none !important;}
+  #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;}
+
+  /* ---------- umumiy UI ---------- */
+  .screen{position:fixed;inset:0;z-index:30;overflow-y:auto;overscroll-behavior:contain;
+    background:radial-gradient(1200px 700px at 50% -10%, #103049 0%, #060e18 45%, #03070d 100%);}
+  .screen.pad{padding:18px 14px calc(28px + var(--safe-b));}
+  .wrap{max-width:1180px;margin:0 auto;}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.12em;font-size:13px;
+    text-transform:uppercase;color:var(--cyan);}
+  .brand i{width:10px;height:10px;border-radius:3px;background:var(--cyan);box-shadow:0 0 14px var(--cyan);}
+  h1,h2,h3{margin:0;line-height:1.15;}
+  .h-title{font-size:clamp(22px,4vw,34px);font-weight:800;letter-spacing:.04em;
+    background:linear-gradient(92deg,#7dd3fc,#22d3ee 45%,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .sub{color:var(--muted);font-size:13px;margin-top:6px;line-height:1.5;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;
+    backdrop-filter:blur(10px);box-shadow:0 18px 50px rgba(0,0,0,.45);}
+  .row{display:flex;align-items:center;gap:10px;}
+  .between{justify-content:space-between;}
+  .grow{flex:1;min-width:0;}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;
+    border:1px solid var(--line);background:rgba(34,211,238,.08);font-size:12px;font-weight:600;color:#bfe9ff;}
+  .pill.gold{border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.1);color:#fde68a;}
+  .pill.green{border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.1);color:#a7f3d0;}
+  .pill.red{border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.12);color:#fecaca;}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;border-radius:12px;
+    font-weight:700;font-size:14px;color:#031018;background:linear-gradient(180deg,#67e8f9,#22d3ee);
+    border:1px solid rgba(255,255,255,.18);transition:transform .12s ease,filter .12s ease;}
+  .btn:active{transform:scale(.97);}
+  .btn:disabled{opacity:.5;cursor:not-allowed;filter:grayscale(.4);}
+  .btn.ghost{background:rgba(56,189,248,.09);color:#d7f2ff;border-color:var(--line);}
+  .btn.danger{background:linear-gradient(180deg,#fb7185,#e11d48);color:#fff;}
+  .btn.gold{background:linear-gradient(180deg,#fde68a,#f59e0b);color:#2b1a00;}
+  .btn.sm{padding:8px 12px;font-size:12.5px;border-radius:10px;}
+  .btn.block{width:100%;}
+  label.fld{display:block;font-size:12px;color:var(--muted);font-weight:600;margin:0 0 6px;}
+  input.fld,select.fld{width:100%;padding:11px 12px;border-radius:11px;background:rgba(3,12,22,.85);
+    border:1px solid var(--line);color:var(--text);font-size:15px;outline:none;}
+  input.fld:focus,select.fld:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.14);}
+  .grid{display:grid;gap:12px;}
+  .muted{color:var(--muted);}
+  .tiny{font-size:11.5px;}
+  .sep{height:1px;background:var(--line);margin:12px 0;}
+
+  /* ---------- AUTH ---------- */
+  #screen-auth{display:flex;align-items:center;justify-content:center;padding:16px;}
+  .auth-card{width:100%;max-width:430px;padding:22px;}
+  .auth-tabs{display:flex;gap:6px;background:rgba(3,12,22,.7);padding:5px;border-radius:12px;border:1px solid var(--line);margin:16px 0;}
+  .auth-tabs button{flex:1;padding:9px;border-radius:9px;background:transparent;color:var(--muted);font-weight:700;font-size:13px;}
+  .auth-tabs button.on{background:linear-gradient(180deg,#1e3a52,#0f2537);color:#dff6ff;box-shadow:inset 0 0 0 1px var(--line);}
+  .auth-err{min-height:18px;color:#fda4af;font-size:12.5px;margin-top:8px;}
+
+  /* ---------- HUB ---------- */
+  .topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:16px;
+    background:var(--panel);border:1px solid var(--line);position:sticky;top:0;z-index:5;backdrop-filter:blur(12px);}
+  .coins{font-variant-numeric:tabular-nums;font-weight:800;color:var(--gold);font-size:16px;}
+  .hub-grid{display:grid;grid-template-columns:270px 1fr 300px;gap:14px;margin-top:14px;align-items:start;}
+  @media (max-width:1020px){ .hub-grid{grid-template-columns:1fr;} }
+  .mode-card{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;text-align:left;
+    background:linear-gradient(160deg,rgba(30,58,82,.55),rgba(8,18,30,.75));border:1px solid var(--line);
+    color:var(--text);transition:transform .12s ease,border-color .12s ease;}
+  .mode-card:hover{border-color:rgba(34,211,238,.55);transform:translateY(-2px);}
+  .mode-card .mt{font-weight:800;font-size:15px;letter-spacing:.02em;}
+  .mode-card .md{font-size:12px;color:var(--muted);line-height:1.45;}
+  .mode-card .ic{font-size:20px;}
+  .modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;}
+  .list{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow:auto;}
+  .list-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:11px;
+    background:rgba(4,14,24,.65);border:1px solid rgba(56,189,248,.14);font-size:13px;}
+  .avatar{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:13px;
+    background:linear-gradient(140deg,#0ea5e9,#7c3aed);color:#fff;flex:0 0 auto;}
+  .dot{width:7px;height:7px;border-radius:50%;background:#475569;flex:0 0 auto;}
+  .dot.on{background:var(--green);box-shadow:0 0 8px var(--green);}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+  .tabs button{padding:7px 12px;border-radius:9px;font-size:12.5px;font-weight:700;background:rgba(56,189,248,.08);
+    color:var(--muted);border:1px solid transparent;}
+  .tabs button.on{background:rgba(34,211,238,.18);color:#e0f7ff;border-color:var(--line);}
+
+  /* shop */
+  .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;}
+  .item{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:13px;background:rgba(4,14,24,.7);
+    border:1px solid rgba(56,189,248,.16);}
+  .item .swatch{height:56px;border-radius:10px;border:1px solid rgba(255,255,255,.14);}
+  .item .nm{font-weight:700;font-size:13px;}
+  .item .pr{font-size:12px;color:var(--gold);font-weight:700;}
+  .item .dmg{font-size:11px;color:var(--muted);line-height:1.4;}
+
+  /* cases */
+  .case-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;}
+  .case-card{padding:16px;border-radius:14px;border:1px solid rgba(251,191,36,.28);
+    background:linear-gradient(170deg,rgba(120,53,15,.35),rgba(8,18,30,.8));text-align:center;}
+  .case-open{display:grid;place-items:center;gap:8px;min-height:120px;}
+  .case-reward{font-size:15px;font-weight:800;color:#fde68a;text-align:center;}
+
+  /* ---------- ROOM ---------- */
+  .room-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:14px;margin-top:14px;}
+  @media (max-width:900px){ .room-grid{grid-template-columns:1fr;} }
+  .code{font-family:ui-monospace,Menlo,monospace;font-size:clamp(26px,7vw,40px);font-weight:800;letter-spacing:.22em;
+    color:var(--cyan);text-shadow:0 0 24px rgba(34,211,238,.45);}
+  .team-col{display:flex;flex-direction:column;gap:8px;}
+  .team-head{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);}
+  .team-head.blue{color:#7dd3fc;} .team-head.red{color:#fda4af;}
+  .pcard{display:flex;align-items:center;gap:9px;padding:9px;border-radius:11px;background:rgba(4,14,24,.7);
+    border:1px solid rgba(56,189,248,.14);}
+  .pcard.blue{border-color:rgba(56,189,248,.4);} .pcard.red{border-color:rgba(244,63,94,.4);}
+  .pcard.dead{opacity:.5;}
+  .chat-box{display:flex;flex-direction:column;height:250px;border-radius:12px;border:1px solid var(--line);
+    background:rgba(3,12,22,.7);overflow:hidden;}
+  .chat-log{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;}
+  .chat-msg b{color:var(--cyan);} .chat-msg.sys{color:var(--muted);font-style:italic;}
+  .chat-form{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);}
+  .chat-form input{flex:1;padding:9px;border-radius:9px;background:rgba(4,14,24,.9);border:1px solid var(--line);
+    color:var(--text);font-size:13px;outline:none;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;z-index:20;pointer-events:none;font-size:14px;}
+  #hud .pe{pointer-events:auto;}
+  #hud-top{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);
+    display:flex;gap:8px;align-items:center;padding:7px 12px;border-radius:12px;background:rgba(3,10,18,.72);
+    border:1px solid var(--line);font-weight:800;font-variant-numeric:tabular-nums;}
+  .score-b{color:#7dd3fc;} .score-r{color:#fda4af;}
+  #hud-timer{color:#e2f6ff;font-size:15px;letter-spacing:.06em;}
+  #hud-players{color:var(--muted);font-size:11.5px;font-weight:700;}
+  #minimap{position:absolute;right:12px;top:calc(58px + env(safe-area-inset-top,0px));width:132px;height:132px;
+    border-radius:12px;border:1px solid var(--line);background:rgba(3,10,18,.72);}
+  #killfeed{position:absolute;right:12px;top:calc(200px + env(safe-area-inset-top,0px));width:250px;display:flex;
+    flex-direction:column;gap:5px;align-items:flex-end;}
+  .kf{background:rgba(3,10,18,.78);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:11.5px;
+    animation:kfIn .2s ease;}
+  @keyframes kfIn{from{opacity:0;transform:translateX(12px);}to{opacity:1;transform:none;}}
+  #hud-bottom{position:absolute;left:0;right:0;bottom:calc(10px + var(--safe-b));display:flex;
+    justify-content:space-between;align-items:flex-end;padding:0 14px;gap:12px;}
+  .hud-card{background:rgba(3,10,18,.74);border:1px solid var(--line);border-radius:12px;padding:9px 12px;}
+  #hp-wrap{min-width:190px;}
+  .bar{height:9px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:6px;}
+  .bar>i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#34d399,#22d3ee);transition:width .18s ease;}
+  #hud-hp-val{font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;}
+  #weapon-wrap{text-align:right;min-width:150px;}
+  #hud-weapon{font-weight:800;font-size:14px;letter-spacing:.03em;}
+  #hud-ammo{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;color:#e0f7ff;}
+  #hud-ammo small{font-size:12px;color:var(--muted);font-weight:600;}
+  #weapon-slots{display:flex;gap:5px;justify-content:flex-end;margin-top:7px;}
+  .slot{padding:4px 8px;border-radius:7px;font-size:10.5px;font-weight:700;background:rgba(56,189,248,.08);
+    border:1px solid rgba(56,189,248,.16);color:var(--muted);pointer-events:auto;cursor:pointer;}
+  .slot.on{background:rgba(34,211,238,.22);border-color:var(--cyan);color:#e6feff;}
+  #crosshair{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);
+    opacity:.92;transition:transform .08s ease;}
+  #crosshair .ch{position:absolute;background:#7ef9ff;box-shadow:0 0 6px rgba(34,211,238,.9);}
+  #hitmarker{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%) rotate(45deg);
+    opacity:0;transition:opacity .1s ease;}
+  #hitmarker.on{opacity:1;}
+  #hitmarker .hm{position:absolute;background:#fca5a5;width:3px;height:11px;}
+  #dmg-flash{position:fixed;inset:0;z-index:19;pointer-events:none;opacity:0;transition:opacity .25s ease;
+    box-shadow:inset 0 0 130px 40px rgba(239,68,68,.75);}
+  #scope{position:fixed;inset:0;z-index:19;pointer-events:none;background:radial-gradient(circle at 50% 50%,
+    rgba(0,0,0,0) 26%, rgba(0,0,0,.92) 33%, #000 100%);opacity:0;transition:opacity .12s ease;}
+  #reload-hint{position:absolute;left:50%;top:calc(50% + 42px);transform:translateX(-50%);font-size:12px;
+    font-weight:800;color:#fde68a;letter-spacing:.1em;text-transform:uppercase;}
+  #toast-layer{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);
+    z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;}
+  .toast{padding:9px 14px;border-radius:11px;background:rgba(4,16,28,.94);border:1px solid var(--line);
+    font-size:13px;font-weight:600;animation:tIn .18s ease;max-width:86vw;text-align:center;}
+  @keyframes tIn{from{opacity:0;transform:translateY(-8px);}to{opacity:1;transform:none;}}
+
+  /* mobile controls */
+  #mobile-ui{position:absolute;inset:0;display:none;}
+  body.touch #mobile-ui{display:block;}
+  #joy-base{position:absolute;left:16px;bottom:calc(96px + var(--safe-b));width:118px;height:118px;border-radius:50%;
+    background:rgba(3,12,22,.4);border:1.5px solid rgba(56,189,248,.35);pointer-events:auto;touch-action:none;}
+  #joy-knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#67e8f9,#0e7490);box-shadow:0 0 18px rgba(34,211,238,.6);}
+  #look-pad{position:absolute;right:0;top:0;width:52%;height:72%;pointer-events:auto;touch-action:none;}
+  .mbtn{position:absolute;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:11px;
+    background:rgba(6,20,34,.72);border:1.5px solid rgba(56,189,248,.4);color:#d9f4ff;pointer-events:auto;
+    touch-action:none;user-select:none;}
+  .mbtn:active,.mbtn.on{background:rgba(34,211,238,.35);border-color:var(--cyan);}
+  #btn-fire{right:16px;bottom:calc(120px + var(--safe-b));width:88px;height:88px;font-size:13px;
+    background:radial-gradient(circle at 40% 35%,rgba(244,63,94,.6),rgba(80,7,25,.7));border-color:rgba(244,63,94,.65);}
+  #btn-aim{right:112px;bottom:calc(196px + var(--safe-b));width:60px;height:60px;}
+  #btn-jump{right:112px;bottom:calc(118px + var(--safe-b));width:60px;height:60px;}
+  #btn-crouch{right:16px;bottom:calc(214px + var(--safe-b));width:60px;height:60px;}
+  #btn-reload{right:16px;bottom:calc(60px + var(--safe-b));width:56px;height:56px;font-size:10px;}
+  #btn-switch{right:80px;bottom:calc(58px + var(--safe-b));width:56px;height:56px;font-size:10px;}
+  #btn-chat{left:16px;bottom:calc(28px + var(--safe-b));width:50px;height:50px;font-size:10px;}
+  #btn-voice{left:74px;bottom:calc(28px + var(--safe-b));width:50px;height:50px;font-size:10px;}
+  @media (max-height:520px){
+    #joy-base{width:96px;height:96px;bottom:calc(74px + var(--safe-b));}
+    #btn-fire{width:74px;height:74px;bottom:calc(96px + var(--safe-b));}
+  }
+
+  /* in-game quick chat */
+  #quick-chat{position:absolute;left:14px;bottom:calc(84px + var(--safe-b));width:min(320px,72vw);
+    background:rgba(3,12,22,.92);border:1px solid var(--line);border-radius:12px;padding:8px;display:none;}
+  #quick-chat.on{display:block;}
+  #quick-chat .log{max-height:120px;overflow:auto;display:flex;flex-direction:column;gap:5px;font-size:12px;margin-bottom:6px;}
+  #quick-chat form{display:flex;gap:6px;}
+  #quick-chat input{flex:1;padding:8px;border-radius:8px;background:rgba(4,14,24,.9);border:1px solid var(--line);
+    color:var(--text);font-size:13px;outline:none;}
+
+  /* modal */
+  .modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:16px;background:rgba(2,6,12,.72);}
+  .modal .card{width:100%;max-width:460px;max-height:88vh;overflow:auto;}
+  .result-score{font-size:44px;font-weight:800;letter-spacing:.06em;font-variant-numeric:tabular-nums;}
+  .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(34,211,238,.25);border-top-color:var(--cyan);
+    animation:sp .8s linear infinite;margin:0 auto;}
+  @keyframes sp{to{transform:rotate(360deg);}}
+  .badge{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:3px 7px;border-radius:6px;
+    background:rgba(34,211,238,.18);color:#a5f3fc;}
+  .badge.owner{background:rgba(251,191,36,.2);color:#fde68a;}
+  .dmg-table{width:100%;border-collapse:collapse;font-size:12px;}
+  .dmg-table th,.dmg-table td{padding:6px 8px;border-bottom:1px solid rgba(56,189,248,.14);text-align:left;}
+  .dmg-table th{color:var(--muted);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.06em;}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="scope"></div>
+<div id="dmg-flash"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="hud-top">
+    <span id="hud-mode">JANG</span>
+    <span class="score-b" id="hud-score-blue">0</span>
+    <span class="muted">:</span>
+    <span class="score-r" id="hud-score-red">0</span>
+    <span id="hud-timer">04:00</span>
+    <span id="hud-players">0 o'yinchi</span>
+  </div>
+  <canvas id="minimap" width="264" height="264"></canvas>
+  <div id="killfeed"></div>
+  <div id="crosshair">
+    <span class="ch" style="left:11px;top:0;width:4px;height:8px"></span>
+    <span class="ch" style="left:11px;bottom:0;width:4px;height:8px"></span>
+    <span class="ch" style="top:11px;left:0;height:4px;width:8px"></span>
+    <span class="ch" style="top:11px;right:0;height:4px;width:8px"></span>
+  </div>
+  <div id="hitmarker">
+    <span class="hm" style="left:15px;top:0"></span><span class="hm" style="left:15px;bottom:0"></span>
+    <span class="hm" style="top:15px;left:0;width:11px;height:3px"></span><span class="hm" style="top:15px;right:0;width:11px;height:3px"></span>
+  </div>
+  <div id="reload-hint" class="hidden">Qayta o'qlash…</div>
+  <div id="hud-bottom">
+    <div class="hud-card" id="hp-wrap">
+      <div class="row between"><span class="tiny muted">JON</span><span id="hud-hp-val">100</span></div>
+      <div class="bar"><i id="hud-hp-fill"></i></div>
+    </div>
+    <div class="hud-card" id="weapon-wrap">
+      <div id="hud-weapon">Plazma Avtomat</div>
+      <div id="hud-ammo">30<small>/30</small></div>
+      <div id="weapon-slots"></div>
+    </div>
+  </div>
+  <div id="quick-chat">
+    <div class="log" id="quick-chat-log"></div>
+    <form id="quick-chat-form"><input id="quick-chat-input" maxlength="200" placeholder="Xabar yozing…" /><button class="btn sm" type="submit">➤</button></form>
+  </div>
+
+  <div id="mobile-ui">
+    <div id="joy-base"><div id="joy-knob"></div></div>
+    <div id="look-pad"></div>
+    <button class="mbtn" id="btn-fire">OTISH</button>
+    <button class="mbtn" id="btn-aim">NIŞON</button>
+    <button class="mbtn" id="btn-jump">SAKRASH</button>
+    <button class="mbtn" id="btn-crouch">O'TIRISH</button>
+    <button class="mbtn" id="btn-reload">O'QLASH</button>
+    <button class="mbtn" id="btn-switch">QUROL</button>
+    <button class="mbtn" id="btn-chat">CHAT</button>
+    <button class="mbtn" id="btn-voice">OVOZ</button>
+  </div>
+</div>
+
+<div id="toast-layer"></div>
+
+<!-- ============ AUTH ============ -->
+<div id="screen-auth" class="screen">
+  <div class="card auth-card">
+    <div class="brand"><i></i> NEON CORE ULTRA 3D</div>
+    <h1 class="h-title" style="margin-top:10px">Jangga kirish</h1>
+    <p class="sub">O'z akkauntingizni yarating — tanga, qurol, skin va do'stlar saqlanadi. Telefon va kompyuterda bir xil ishlaydi.</p>
+    <div class="auth-tabs">
+      <button id="tab-login" class="on" type="button">Kirish</button>
+      <button id="tab-register" type="button">Ro'yxatdan o'tish</button>
+    </div>
+    <form id="auth-form">
+      <label class="fld" for="auth-username">Foydalanuvchi nomi</label>
+      <input class="fld" id="auth-username" autocomplete="username" maxlength="18" placeholder="masalan: manshu" required />
+      <div style="height:10px"></div>
+      <label class="fld" for="auth-password">Parol</label>
+      <input class="fld" id="auth-password" type="password" autocomplete="current-password" maxlength="64" placeholder="••••••" required />
+      <div class="auth-err" id="auth-err"></div>
+      <button class="btn block" id="auth-submit" type="submit">KIRISH</button>
+    </form>
+    <div class="sep"></div>
+    <button class="btn ghost block" id="btn-guest" type="button">Mehmon: botsiz mashq zonasi</button>
+    <p class="tiny muted" style="margin-top:10px;text-align:center">
+      Egasi akkaunti (<b>manshu</b>) cheksiz tangaga ega — bu faqat shu akkauntga tegishli.
+    </p>
+  </div>
+</div>
+
+<!-- ============ HUB ============ -->
+<div id="screen-hub" class="screen pad hidden">
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand"><i></i> NEON CORE ULTRA</div>
+      <div class="grow"></div>
+      <div class="pill gold"><span>🪙</span><span class="coins" id="hub-coins">0</span></div>
+      <div class="pill" id="hub-user-pill"><span class="dot on"></span><span id="hub-username">—</span></div>
+      <button class="btn sm ghost" id="btn-open-cases" type="button">🎁 Keyslar</button>
+      <button class="btn sm ghost" id="btn-open-shop" type="button">🛒 Do'kon</button>
+      <button class="btn sm ghost" id="btn-open-profile" type="button">👤 Profil</button>
+      <button class="btn sm danger" id="btn-logout" type="button">Chiqish</button>
+    </div>
+
+    <div class="hub-grid">
+      <!-- chap -->
+      <div class="grid">
+        <div class="card">
+          <div class="row between">
+            <div class="row"><div class="avatar" id="profile-avatar">M</div>
+              <div><div style="font-weight:800" id="profile-name">—</div>
+              <div class="tiny muted" id="profile-meta">LVL 1</div></div>
+            </div>
+            <span class="badge owner hidden" id="profile-owner-badge">EGASI</span>
+          </div>
+          <div class="sep"></div>
+          <div class="row between tiny"><span class="muted">O'ldirishlar</span><b id="stat-kills">0</b></div>
+          <div class="row between tiny" style="margin-top:6px"><span class="muted">G'alabalar</span><b id="stat-wins">0</b></div>
+          <div class="row between tiny" style="margin-top:6px"><span class="muted">Janglar</span><b id="stat-matches">0</b></div>
+          <div class="sep"></div>
+          <div class="tiny muted">Jihoz</div>
+          <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+            <span class="pill" id="eq-weapon">Qurol</span>
+            <span class="pill" id="eq-skin">Skin</span>
+            <span class="pill" id="eq-outfit">Kiyim</span>
+            <span class="pill" id="eq-knife">Pichoq</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row between" style="margin-bottom:10px">
+            <b style="font-size:13px">Reyting</b><button class="btn sm ghost" id="btn-refresh-lb" type="button">↻</button>
+          </div>
+          <div class="list" id="leaderboard"></div>
+        </div>
+      </div>
+
+      <!-- markaz -->
+      <div class="grid">
+        <div class="card">
+          <div class="row between">
+            <div><b style="font-size:15px">Tezkor o'yin</b>
+              <div class="tiny muted">Botlar bilan mashq yoki darhol jang</div></div>
+            <select class="fld" id="solo-zone" style="width:auto;padding:8px 10px;font-size:12px">
+              <option value="erangel">Erangel</option>
+              <option value="miramar">Miramar</option>
+              <option value="vikendi">Vikendi</option>
+              <option value="training">Mashq zonasi</option>
+            </select>
+          </div>
+          <div class="modes" style="margin-top:12px">
+            <button class="mode-card" data-solo="tdm" type="button">
+              <span class="ic">🎯</span><span class="mt">Botlar bilan jang</span>
+              <span class="md">6 botga qarshi jang. Bosh = o'lim, tana = 85–90 jon, oyoq = kam.</span>
+            </button>
+            <button class="mode-card" data-solo="training" type="button">
+              <span class="ic">🏁</span><span class="mt">Mashq zonasi</span>
+              <span class="md">Nishonlar, cheksiz o'q, qurol almashtirish mashqi.</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row between">
+            <div><b style="font-size:15px">Do'st bilan online</b>
+              <div class="tiny muted">1v1, 2v2 yoki 4 kishi birga — so'rovnoma bilan</div></div>
+            <span class="pill green" id="online-count">0 online</span>
+          </div>
+          <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px;gap:8px">
+            <div><label class="fld" for="room-mode">Rejim</label>
+              <select class="fld" id="room-mode">
+                <option value="1v1">1 vs 1</option>
+                <option value="2v2">2 vs 2</option>
+                <option value="coop4">4 kishi birga</option>
+                <option value="practice">Mashq (birga)</option>
+              </select></div>
+            <div><label class="fld" for="room-zone">Zona</label>
+              <select class="fld" id="room-zone">
+                <option value="erangel">Erangel</option>
+                <option value="miramar">Miramar</option>
+                <option value="vikendi">Vikendi</option>
+                <option value="training">Mashq zonasi</option>
+              </select></div>
+          </div>
+          <label class="row tiny" style="margin-top:10px;gap:8px;color:var(--muted)">
+            <input type="checkbox" id="room-approval" checked style="width:16px;height:16px" />
+            So'rovnoma bilan qabul qilish (host tasdiqlaydi)
+          </label>
+          <div class="row" style="margin-top:12px;gap:8px">
+            <button class="btn grow" id="btn-create-room" type="button">Xona yaratish</button>
+            <button class="btn ghost grow" id="btn-join-code" type="button">Kod bilan kirish</button>
+          </div>
+          <div class="sep"></div>
+          <div class="row between"><b style="font-size:13px">Ochiq xonalar</b>
+            <button class="btn sm ghost" id="btn-refresh-rooms" type="button">↻ Yangilash</button></div>
+          <div class="list" id="rooms-list" style="margin-top:8px;max-height:190px"></div>
+        </div>
+
+        <div class="card">
+          <div class="row between">
+            <b style="font-size:13px">Umumiy chat (lobby)</b>
+            <span class="pill tiny" id="chat-online">—</span>
+          </div>
+          <div class="chat-box" style="margin-top:10px;height:190px">
+            <div class="chat-log" id="lobby-chat-log"></div>
+            <form class="chat-form" id="lobby-chat-form">
+              <input id="lobby-chat-input" maxlength="200" placeholder="Hammaga xabar…" />
+              <button class="btn sm" type="submit">➤</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- o'ng -->
+      <div class="grid">
+        <div class="card">
+          <div class="row between"><b style="font-size:13px">Do'stlar</b>
+            <span class="pill tiny" id="friend-count">0</span></div>
+          <form class="row" id="friend-add-form" style="margin-top:10px;gap:6px">
+            <input class="fld" id="friend-add-input" maxlength="18" placeholder="Ism bo'yicha qo'shish" style="padding:8px 10px;font-size:13px" />
+            <button class="btn sm" type="submit">+</button>
+          </form>
+          <div class="list" id="friends-list" style="margin-top:10px"></div>
+          <div class="sep"></div>
+          <div class="tiny muted" style="margin-bottom:6px">Kelgan so'rovlar</div>
+          <div class="list" id="friend-requests" style="max-height:130px"></div>
+        </div>
+        <div class="card">
+          <b style="font-size:13px">Do'stga sovg'a / pul</b>
+          <p class="tiny muted" style="margin:6px 0 10px">Faqat do'stlarga. Egasi akkaunti cheksiz pul yuboradi.</p>
+          <button class="btn gold block" id="btn-gift-open" type="button">🎁 Sovg'a yuborish</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ ROOM ============ -->
+<div id="screen-room" class="screen pad hidden">
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand"><i></i> XONA</div>
+      <div class="grow"></div>
+      <span class="pill" id="room-mode-pill">1 vs 1</span>
+      <span class="pill gold" id="room-zone-pill">Erangel</span>
+      <button class="btn sm danger" id="btn-leave-room" type="button">Chiqish</button>
+    </div>
+    <div class="room-grid">
+      <div class="grid">
+        <div class="card">
+          <div class="row between">
+            <div><div class="tiny muted">TAKLIF KODI</div><div class="code" id="room-code">—</div></div>
+            <button class="btn ghost sm" id="btn-copy-code" type="button">Nusxa olish</button>
+          </div>
+          <div class="sep"></div>
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+            <div class="team-col" id="team-blue"></div>
+            <div class="team-col" id="team-red"></div>
+          </div>
+          <div class="sep"></div>
+          <div class="row between"><b style="font-size:13px">Kelgan so'rovnomalar</b>
+            <span class="pill tiny" id="room-req-count">0</span></div>
+          <div class="list" id="room-requests" style="margin-top:8px;max-height:150px"></div>
+        </div>
+        <div class="card">
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button class="btn" id="btn-ready" type="button">TAYYORMAN</button>
+            <button class="btn ghost" id="btn-start" type="button">JANGNI BOSHLASH</button>
+            <button class="btn ghost" id="btn-voice-room" type="button">🎙 Ovozli chat</button>
+            <button class="btn ghost" id="btn-invite-friend" type="button">+ Do'stni taklif qilish</button>
+          </div>
+          <p class="tiny muted" style="margin-top:10px" id="room-hint">
+            1v1: 2 kishi, 2v2: 4 kishi (2+2), 4 kishi birga: hammasi bitta jamoada.
+          </p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row between"><b style="font-size:13px">Xona chati</b><span class="pill tiny" id="room-chat-state">—</span></div>
+        <div class="chat-box" style="margin-top:10px;height:300px">
+          <div class="chat-log" id="room-chat-log"></div>
+          <form class="chat-form" id="room-chat-form">
+            <input id="room-chat-input" maxlength="200" placeholder="Jamoaga yozish…" />
+            <button class="btn sm" type="submit">➤</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: SHOP ============ -->
+<div class="modal hidden" id="modal-shop">
+  <div class="card">
+    <div class="row between"><h2 style="font-size:18px">Do'kon</h2>
+      <button class="btn sm ghost" data-close="modal-shop" type="button">✕</button></div>
+    <div class="tabs" id="shop-tabs" style="margin-top:12px">
+      <button data-kind="weapon" class="on" type="button">Qurollar</button>
+      <button data-kind="skin" type="button">Skinlar</button>
+      <button data-kind="knifeSkin" type="button">Pichoq skinlari</button>
+      <button data-kind="outfit" type="button">Kiyimlar</button>
+    </div>
+    <div class="shop-grid" id="shop-grid"></div>
+  </div>
+</div>
+
+<!-- ============ MODAL: CASES ============ -->
+<div class="modal hidden" id="modal-cases">
+  <div class="card">
+    <div class="row between"><h2 style="font-size:18px">Keyslar</h2>
+      <button class="btn sm ghost" data-close="modal-cases" type="button">✕</button></div>
+    <p class="tiny muted" style="margin-top:6px">Keysdan qurol, skin, pichoq skini yoki tanga chiqadi.</p>
+    <div class="case-grid" id="case-grid" style="margin-top:12px"></div>
+    <div class="case-open" id="case-open"></div>
+  </div>
+</div>
+
+<!-- ============ MODAL: GIFT ============ -->
+<div class="modal hidden" id="modal-gift">
+  <div class="card">
+    <div class="row between"><h2 style="font-size:18px">Sovg'a yuborish</h2>
+      <button class="btn sm ghost" data-close="modal-gift" type="button">✕</button></div>
+    <div style="margin-top:12px">
+      <label class="fld" for="gift-friend">Do'st</label>
+      <select class="fld" id="gift-friend"></select>
+      <div style="height:10px"></div>
+      <label class="fld" for="gift-kind">Turi</label>
+      <select class="fld" id="gift-kind">
+        <option value="coins">Tanga</option>
+        <option value="item">Buyum</option>
+      </select>
+      <div style="height:10px"></div>
+      <div id="gift-coins-wrap">
+        <label class="fld" for="gift-amount">Summa</label>
+        <input class="fld" id="gift-amount" type="number" min="1" value="100" />
+      </div>
+      <div id="gift-item-wrap" class="hidden">
+        <label class="fld" for="gift-item">Buyum</label>
+        <select class="fld" id="gift-item"></select>
+      </div>
+      <div style="height:14px"></div>
+      <button class="btn gold block" id="btn-send-gift" type="button">Yuborish</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: PROFILE / DAMAGE INFO ============ -->
+<div class="modal hidden" id="modal-profile">
+  <div class="card">
+    <div class="row between"><h2 style="font-size:18px">Profil va qoidalar</h2>
+      <button class="btn sm ghost" data-close="modal-profile" type="button">✕</button></div>
+    <div style="margin-top:12px" class="grid">
+      <div class="card" style="padding:12px">
+        <div class="row between"><span class="tiny muted">Akkaunt</span><b id="pf-name">—</b></div>
+        <div class="row between tiny" style="margin-top:6px"><span class="muted">Tanga</span><b id="pf-coins">0</b></div>
+        <div class="row between tiny" style="margin-top:6px"><span class="muted">Daraja</span><b id="pf-level">1</b></div>
+      </div>
+      <div>
+        <div class="tiny muted" style="margin-bottom:6px">Zarar jadvali (100 jon)</div>
+        <table class="dmg-table" id="dmg-table">
+          <thead><tr><th>Qurol</th><th>Bosh</th><th>Tana</th><th>Oyoq</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="tiny muted" style="margin-top:8px">Boshga tegish — bir o'qda o'lim. Tana 85–90 (kuchli qurol) / kamroq (avtomat). Oyoq — tananing ~55%. O'tirish (C) nishon maydonini kichraytiradi.</p>
+      </div>
+      <button class="btn ghost block" id="btn-reset-loadout" type="button">Jihozni standartga qaytarish</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ RESULT ============ -->
+<div class="modal hidden" id="modal-result">
+  <div class="card" style="text-align:center">
+    <h2 class="h-title" id="result-title">JANG TUGADI</h2>
+    <div class="result-score" id="result-score">0 : 0</div>
+    <div class="row" style="justify-content:center;gap:10px;margin:12px 0">
+      <span class="pill gold" id="result-reward">+0 🪙</span>
+      <span class="pill" id="result-stats">0 / 0</span>
+    </div>
+    <div class="list" id="result-rewards" style="max-height:150px;text-align:left"></div>
+    <div class="row" style="gap:8px;margin-top:14px">
+      <button class="btn grow" id="btn-play-again" type="button">Yana o'ynash</button>
+      <button class="btn ghost grow" id="btn-back-hub" type="button">Lobbiga qaytish</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="net.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
