@@ -83,6 +83,7 @@ test('long-poll transport: welcome, room create, chat broadcast, close', async (
   const created = await rtPoll(hostSid, host.token);
   const roomUpdate = created.find((m) => m.type === 'room:update');
   assert.ok(roomUpdate?.room?.code, 'room:create produces a room code');
+  assert.equal(roomUpdate.room.zone, 'erangel', 'selected Erangel zone is kept in the room');
   const code = roomUpdate.room.code;
 
   const guestSid = await rtOpen(guest.token);
@@ -114,7 +115,9 @@ test('long-poll: poll wakes up when a new message arrives', async () => {
 
   await rtSend(hostSid, { type: 'room:create', mode: '2v2', zone: 'miramar', requiresApproval: false }, host.token);
   const created = await rtPoll(hostSid, host.token);
-  const code = created.find((m) => m.type === 'room:update').room.code;
+  const createdRoom = created.find((m) => m.type === 'room:update').room;
+  assert.equal(createdRoom.zone, 'miramar', 'Miramar zone is kept for a 2v2 room');
+  const code = createdRoom.code;
 
   const pending = rtPoll(hostSid, host.token);
   setTimeout(() => {
