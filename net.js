@@ -13,6 +13,7 @@
     transport: 'ws',
     connected: false,
     reconnecting: false,
+    queue: [],
     attempts: 0
   };
 
@@ -114,6 +115,7 @@
         state.connected = true;
         state.attempts = 0;
         emit('open', { transport: 'ws' });
+        flushQueue();
         if (!settled) { settled = true; resolve(); }
       };
 
@@ -150,6 +152,7 @@
     state.connected = true;
     state.attempts = 0;
     emit('open', { transport: 'poll' });
+    flushQueue();
     pollLoop();
   }
 
@@ -195,8 +198,7 @@
     }, delay);
   }
 
-  function send(type, payload = {}) {
-    const msg = { type, ...payload };
+  function rawSend(msg) {
     if (state.ws && state.ws.readyState === 1) {
       state.ws.send(JSON.stringify(msg));
       return true;
@@ -211,6 +213,25 @@
         body: JSON.stringify({ sid: state.sid, msg })
       }).catch(() => {});
       return true;
+    }
+    return false;
+  }
+
+  // Xabarlar ulanish tayyor bo'lguncha navbatda turadi (WS rad etilib long-poll
+  // ga o'tish oynasida bosilgan tugmalar yo'qolmasligi uchun).
+  function flushQueue() {
+    if (!state.queue.length) return;
+    const pending = state.queue.splice(0, state.queue.length);
+    for (const msg of pending) rawSend(msg);
+  }
+
+  function send(type, payload = {}) {
+    const msg = { type, ...payload };
+    if (rawSend(msg)) return true;
+    state.queue.push(msg);
+    if (state.queue.length > 40) state.queue.shift();
+    if (!state.connected && !state.reconnecting && state.token) {
+      connect().catch(() => {});
     }
     return false;
   }
@@ -234,6 +255,7 @@
     state.connected = false;
     state.user = null;
     state.transport = 'ws';
+    state.queue.length = 0;
   }
 
   async function register(username, password, ownerCode) {
