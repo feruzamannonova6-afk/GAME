@@ -224,7 +224,7 @@ test('accounts, shop purchase and case opening update coins', async () => {
   assert.equal(buy.status, 200, 'purchase succeeds');
   const afterBuy = (await (await fetch(`${base}/api/me`, { headers: { Authorization: `Bearer ${me.token}` } })).json()).user;
   assert.equal(afterBuy.coins, before - weapon.price, 'coins are deducted');
-  assert.ok(afterBuy.weapons.includes(weapon.id), 'bought weapon lands in the inventory');
+  assert.ok(afterBuy.inventory.weapons.includes(weapon.id), 'bought weapon lands in the inventory');
 });
 
 test('case opening spends coins and returns a reward', async () => {
@@ -244,7 +244,13 @@ test('case opening spends coins and returns a reward', async () => {
 });
 
 test('owner account has unlimited coins and never pays', async () => {
-  const owner = await register('manshu');
+  const res = await fetch(`${base}/api/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'manshu', password: 'parol1234' })
+  });
+  assert.equal(res.status, 201, 'owner registers');
+  const owner = await res.json();
   const info = await (await fetch(`${base}/api/me`, { headers: { Authorization: `Bearer ${owner.token}` } })).json();
   assert.equal(info.user.owner, true, 'owner account is flagged');
   assert.equal(info.user.unlimited, true, 'owner is reported as unlimited');
