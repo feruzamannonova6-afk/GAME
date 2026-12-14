@@ -257,11 +257,24 @@ test('owner account has unlimited coins and never pays', async () => {
 
   const catalog = await (await fetch(`${base}/api/catalog`)).json();
   const priciest = Object.values(catalog.weapons).sort((a, b) => b.price - a.price)[0];
+  assert.ok(
+    info.user.inventory.weapons.includes(priciest.id),
+    'owner already owns the most expensive weapon'
+  );
   const buy = await postJson('/api/shop/buy', { itemId: priciest.id, kind: 'weapon' }, owner.token);
-  assert.equal(buy.status, 200, 'owner purchase always succeeds');
-  const spent = (await buy.json()).spent;
-  assert.equal(spent, 0, 'owner pays nothing');
+  assert.equal(buy.status, 409, 'buying an owned item is refused, not charged');
+
+  // Owner sends coins to a friend for free and the balance stays untouched.
+  const friend = await register('ownfriend');
+  await postJson('/api/friends/request', { username: friend.username }, owner.token);
+  await postJson('/api/friends/accept', { username: 'manshu' }, friend.token);
 
   const coinsBefore = (await (await fetch(`${base}/api/me`, { headers: { Authorization: `Bearer ${owner.token}` } })).json()).user.coins;
-  assert.equal(coinsBefore, 500, 'owner balance does not drop');
+  const gift = await postJson('/api/friends/send', { username: friend.username, kind: 'coins', amount: 5000 }, owner.token);
+  assert.equal(gift.status, 200, 'owner can send unlimited coins');
+  const after = (await (await fetch(`${base}/api/me`, { headers: { Authorization: `Bearer ${owner.token}` } })).json()).user;
+  assert.equal(after.coins, coinsBefore, 'owner balance never drops');
+
+  const friendAfter = (await (await fetch(`${base}/api/me`, { headers: { Authorization: `Bearer ${friend.token}` } })).json()).user;
+  assert.equal(friendAfter.coins, 500 + 5000, 'friend receives the full amount');
 });
