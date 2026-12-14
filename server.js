@@ -450,8 +450,12 @@ function createGameServer(options = {}) {
   }
 
   function sendTo(ctx, type, payload = {}) {
-    if (!ctx || ctx.ws.readyState !== 1) return;
-    ctx.ws.send(JSON.stringify({ type, ...payload }));
+    if (!ctx || ctx.closed) return;
+    try {
+      ctx.send({ type, ...payload });
+    } catch (err) {
+      console.error('[send]', type, err.message);
+    }
   }
 
   function broadcastRoom(room, type, payload = {}, skipId = null) {
@@ -586,7 +590,6 @@ function createGameServer(options = {}) {
     }
     room.members.delete(ctx.userId);
     ctx.roomCode = null;
-    ctx.ws.roomCode = null;
 
     if (room.members.size === 0) {
       rooms.delete(room.code);
@@ -760,6 +763,75 @@ function createGameServer(options = {}) {
 
     if (route === 'GET /api/health') {
       return sendJson(res, 200, { ok: true, rooms: rooms.size, online: online.size, uptime: process.uptime() });
+    }
+
+    // --- HTTP long-poll transport (WebSocket upgrade bo'lmagan hostlar uchun) ---
+    if (route === 'POST /api/rt/open') {
+      const body = await readJson(req);
+      const uid = store.data.tokens[String(body.token || '')];
+      const user = uid ? store.data.users[uid] : null;
+      if (!user) return sendJson(res, 401, { error: 'Token yaroqsiz' });
+      const session = rtOpen(user);
+      return sendJson(res, 200, { sid: session.sid, online: online.size });
+    }
+
+    if (route === 'POST /api/rt/send') {
+      const body = await readJson(req);
+      const session = rtSessions.get(String(body.sid || ''));
+      if (!session) return sendJson(res, 410, { error: 'Sessiya topilmadi' });
+      session.lastSeen = now();
+      const msg = body.msg;
+      if (msg && typeof msg.type === 'string') {
+        try {
+          handleWs(session.ctx, msg);
+        } catch (err) {
+          console.error('[rt]', msg.type, err);
+          sendTo(session.ctx, 'error', { error: 'Server xatosi' });
+        }
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (route === 'GET /api/rt/poll') {
+      const session = rtSessions.get(url.searchParams.get('sid') || '');
+      if (!session) return sendJson(res, 410, { error: 'Sessiya topilmadi' });
+      session.lastSeen = now();
+
+      const flush = () => {
+        if (res.writableEnded) return true;
+        if (!session.queue.length) return false;
+        const messages = session.queue.splice(0, session.queue.length);
+        sendJson(res, 200, { messages });
+        return true;
+      };
+
+      if (flush()) return;
+
+      let finished = false;
+      let timer = null;
+      const wake = () => {
+        if (finished) return;
+        finished = true;
+        if (timer) clearTimeout(timer);
+        session.waiters.delete(wake);
+        if (!flush()) sendJson(res, 200, { messages: [] });
+      };
+      session.waiters.add(wake);
+      timer = setTimeout(wake, 20000);
+      timer.unref?.();
+      req.on('close', () => {
+        finished = true;
+        if (timer) clearTimeout(timer);
+        session.waiters.delete(wake);
+      });
+      return;
+    }
+
+    if (route === 'POST /api/rt/close') {
+      const body = await readJson(req);
+      const session = rtSessions.get(String(body.sid || ''));
+      if (session) rtClose(session);
+      return sendJson(res, 200, { ok: true });
     }
 
     if (route === 'GET /api/catalog') {
@@ -1064,18 +1136,9 @@ function createGameServer(options = {}) {
       return;
     }
 
-    const ctx = { ws, userId: user.id, roomCode: null };
-    if (!online.has(user.id)) online.set(user.id, new Set());
-    online.get(user.id).add(ctx);
-    user.lastSeen = now();
-
-    sendTo(ctx, 'welcome', {
-      user: publicUser(user),
-      online: online.size,
-      modes: MODES,
-      zones: ZONES
+    const ctx = createClient(user, (payload) => {
+      if (ws.readyState === 1) ws.send(JSON.stringify(payload));
     });
-    broadcastPresence();
 
     ws.on('message', (raw) => {
       let msg;
@@ -1093,16 +1156,77 @@ function createGameServer(options = {}) {
       }
     });
 
-    ws.on('close', () => {
-      const set = online.get(user.id);
-      if (set) {
-        set.delete(ctx);
-        if (!set.size) online.delete(user.id);
-      }
-      leaveRoom(ctx, `${user.username} aloqadan uzildi`);
-      broadcastPresence();
-    });
+    ws.on('close', () => destroyClient(ctx));
+    ws.on('error', () => destroyClient(ctx));
   });
+
+  // ---------------------------------------------------------------------
+  // HTTP long-poll transport. Ba'zi hosting proksilari WebSocket upgrade
+  // so'rovini ilovaga o'tkazmaydi; shu sababli bir xil xabar protokoli
+  // HTTP orqali ham ishlaydi va mijoz o'zi mos transportni tanlaydi.
+  // ---------------------------------------------------------------------
+  const rtSessions = new Map(); // sid -> { queue, waiters, lastSeen, ctx }
+
+  function createClient(user, send) {
+    const ctx = { userId: user.id, roomCode: null, send, closed: false };
+    if (!online.has(user.id)) online.set(user.id, new Set());
+    online.get(user.id).add(ctx);
+    user.lastSeen = now();
+    sendTo(ctx, 'welcome', {
+      user: publicUser(user),
+      online: online.size,
+      modes: MODES,
+      zones: ZONES
+    });
+    broadcastPresence();
+    return ctx;
+  }
+
+  function destroyClient(ctx) {
+    if (!ctx || ctx.closed) return;
+    ctx.closed = true;
+    const set = online.get(ctx.userId);
+    if (set) {
+      set.delete(ctx);
+      if (!set.size) online.delete(ctx.userId);
+    }
+    const user = store.data.users[ctx.userId];
+    leaveRoom(ctx, `${user ? user.username : 'O\u2018yinchi'} aloqadan uzildi`);
+    broadcastPresence();
+  }
+
+  function rtWake(session) {
+    for (const wake of [...session.waiters]) {
+      try { wake(); } catch (_) {}
+    }
+    session.waiters.clear();
+  }
+
+  function rtOpen(user) {
+    const session = { sid: randomId(20), queue: [], waiters: new Set(), lastSeen: now(), ctx: null };
+    session.ctx = createClient(user, (payload) => {
+      session.queue.push(payload);
+      if (session.queue.length > 600) session.queue.splice(0, session.queue.length - 600);
+      rtWake(session);
+    });
+    rtSessions.set(session.sid, session);
+    return session;
+  }
+
+  function rtClose(session) {
+    if (!session) return;
+    destroyClient(session.ctx);
+    rtSessions.delete(session.sid);
+    rtWake(session);
+  }
+
+  const rtTicker = setInterval(() => {
+    const t = now();
+    for (const session of [...rtSessions.values()]) {
+      if (t - session.lastSeen > 45000) rtClose(session);
+    }
+  }, 5000);
+  rtTicker.unref?.();
 
   function broadcastPresence() {
     const payload = { online: online.size };
@@ -1388,6 +1512,8 @@ function createGameServer(options = {}) {
 
   async function close() {
     clearInterval(ticker);
+    clearInterval(rtTicker);
+    for (const session of [...rtSessions.values()]) rtClose(session);
     for (const client of wss.clients) {
       try {
         client.terminate();
