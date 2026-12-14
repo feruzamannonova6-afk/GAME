@@ -11,6 +11,7 @@ RUN npm install --omit=dev --no-audit --no-fund
 COPY . .
 
 ENV PORT=3000
+ENV DATA_DIR=/tmp/data
 EXPOSE 3000
 USER node
 CMD ["node", "server.js"]
