@@ -79,7 +79,7 @@ test('long-poll transport: welcome, room create, chat broadcast, close', async (
   const welcome = await rtPoll(hostSid, host.token);
   assert.ok(welcome.some((m) => m.type === 'welcome'), 'client receives welcome');
 
-  await rtSend(hostSid, { type: 'room:create', mode: '1v1', zone: 'erangel' }, host.token);
+  await rtSend(hostSid, { type: 'room:create', mode: '1v1', zone: 'erangel', requiresApproval: false }, host.token);
   const created = await rtPoll(hostSid, host.token);
   const roomUpdate = created.find((m) => m.type === 'room:update');
   assert.ok(roomUpdate?.room?.code, 'room:create produces a room code');
@@ -112,7 +112,7 @@ test('long-poll: poll wakes up when a new message arrives', async () => {
   await rtPoll(hostSid, host.token);
   await rtPoll(guestSid, guest.token);
 
-  await rtSend(hostSid, { type: 'room:create', mode: '2v2', zone: 'miramar' }, host.token);
+  await rtSend(hostSid, { type: 'room:create', mode: '2v2', zone: 'miramar', requiresApproval: false }, host.token);
   const created = await rtPoll(hostSid, host.token);
   const code = created.find((m) => m.type === 'room:update').room.code;
 
@@ -155,7 +155,7 @@ test('websocket transport: handshake, room create and chat', async () => {
   await new Promise((r) => setTimeout(r, 150));
   assert.ok(hostWs.queue.some((m) => m.type === 'welcome'), 'ws client receives welcome');
 
-  hostWs.ws.send(JSON.stringify({ type: 'room:create', mode: '1v1', zone: 'vikendi' }));
+  hostWs.ws.send(JSON.stringify({ type: 'room:create', mode: '1v1', zone: 'vikendi', requiresApproval: false }));
   await new Promise((r) => setTimeout(r, 200));
   const code = hostWs.queue.filter((m) => m.type === 'room:update').pop()?.room?.code;
   assert.ok(code, 'ws room:create returns a code');
@@ -171,6 +171,41 @@ test('websocket transport: handshake, room create and chat', async () => {
 
   hostWs.ws.close();
   guestWs.ws.close();
+});
+
+test('approval flow: join request reaches the host and approval adds the player', async () => {
+  const host = await register('apv');
+  const guest = await register('apvg');
+  const hostSid = await rtOpen(host.token);
+  const guestSid = await rtOpen(guest.token);
+  await rtPoll(hostSid, host.token);
+  await rtPoll(guestSid, guest.token);
+
+  await rtSend(hostSid, { type: 'room:create', mode: 'coop4', zone: 'erangel' }, host.token);
+  const created = await rtPoll(hostSid, host.token);
+  const room = created.find((m) => m.type === 'room:update').room;
+  assert.equal(room.requiresApproval, true, 'rooms ask for approval by default');
+
+  await rtSend(guestSid, { type: 'room:join', code: room.code }, guest.token);
+  const hostMsgs = await rtPoll(hostSid, host.token);
+  const request = hostMsgs.find((m) => m.type === 'room:request');
+  assert.ok(request, 'host receives the join request');
+  assert.equal(request.from, guest.username, 'request names the asking player');
+  const guestNotice = await rtPoll(guestSid, guest.token);
+  assert.ok(
+    guestNotice.some((m) => m.type === 'notice'),
+    'guest is told to wait for approval'
+  );
+
+  await rtSend(hostSid, { type: 'room:approve', playerId: request.fromId }, host.token);
+  const afterApprove = await rtPoll(hostSid, host.token);
+  const updated = afterApprove.filter((m) => m.type === 'room:update').pop();
+  assert.equal(updated?.room?.members?.length, 2, 'approved player joins the room');
+  const guestAfter = await rtPoll(guestSid, guest.token);
+  assert.ok(
+    guestAfter.some((m) => m.type === 'room:update'),
+    'guest receives the room state after approval'
+  );
 });
 
 /* ---------------- REST: economy, cases, friends ---------------- */
@@ -191,10 +226,10 @@ test('accounts, shop purchase and case opening update coins', async () => {
   assert.equal(afterBuy.coins, before - weapon.price, 'coins are deducted');
 
   const cases = await (await fetch(`${base}/api/catalog`)).json();
-  const chest = (cases.cases || [])[0];
+  const chest = Object.values(cases.cases || {})[0];
   assert.ok(chest, 'catalog exposes cases');
   const opened = await postJson('/api/cases/open', { caseId: chest.id }, me.token);
   assert.equal(opened.status, 200, 'case opening succeeds');
   const reward = (await opened.json()).reward;
-  assert.ok(reward && reward.name, 'case returns a reward');
+  assert.ok(reward && reward.label, 'case returns a reward');
 });
