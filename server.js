@@ -109,7 +109,14 @@ const MODES = {
   practice: { name: 'Mashq zonasi', maxPlayers: 1, teamSize: 1, targetScore: 0, duration: 0 }
 };
 
-const ZONES = ['arena', 'desert', 'snow', 'training'];
+const ZONES = ['erangel', 'miramar', 'vikendi', 'training'];
+// Eski nomlar bilan yuborilgan so'rovlar ham ishlashi uchun moslashtirish.
+const ZONE_ALIASES = { arena: 'erangel', desert: 'miramar', snow: 'vikendi' };
+function normalizeZone(zone) {
+  const key = String(zone || '').toLowerCase();
+  const mapped = ZONE_ALIASES[key] || key;
+  return ZONES.includes(mapped) ? mapped : 'erangel';
+}
 
 const START_COINS = 500;
 
@@ -527,7 +534,7 @@ function createGameServer(options = {}) {
 
   function createRoom(host, opts) {
     const mode = MODES[opts.mode] ? opts.mode : '1v1';
-    const zone = ZONES.includes(opts.zone) ? opts.zone : 'arena';
+    const zone = normalizeZone(opts.zone);
     const code = roomCode();
     const room = {
       code,
