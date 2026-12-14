@@ -259,7 +259,7 @@ test('owner account has unlimited coins and never pays', async () => {
   const priciest = Object.values(catalog.weapons).sort((a, b) => b.price - a.price)[0];
   const buy = await postJson('/api/shop/buy', { itemId: priciest.id, kind: 'weapon' }, owner.token);
   assert.equal(buy.status, 409, 'owner already owns every item, so buying is refused');
-  const equip = await postJson('/api/me/equip', { weaponId: priciest.id }, owner.token);
+  const equip = await postJson('/api/profile/equip', { weaponId: priciest.id }, owner.token);
   assert.equal(equip.status, 200, 'owner can equip any weapon without owning it in the list');
 
   // Owner sends coins to a friend for free and the balance stays untouched.
