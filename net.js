@@ -1,4 +1,4 @@
-/* NEON CORE ULTRA 3D — tarmoq qatlami (REST + WebSocket). */
+/* NEON CORE ULTRA 3D — tarmoq qatlami (REST + WebSocket + HTTP long-poll zaxira). */
 (function () {
   'use strict';
 
@@ -8,6 +8,9 @@
     user: null,
     catalog: null,
     ws: null,
+    sid: null,
+    polling: false,
+    transport: 'ws',
     connected: false,
     reconnecting: false,
     attempts: 0
@@ -28,6 +31,12 @@
     if (any) for (const fn of [...any]) {
       try { fn(type, payload); } catch (err) { console.error('[net] listener *', err); }
     }
+  }
+
+  function dispatch(msg) {
+    if (!msg || !msg.type) return;
+    emit(msg.type, msg);
+    emit('message', msg);
   }
 
   async function api(path, options = {}) {
@@ -61,68 +70,170 @@
     else localStorage.removeItem('neon.token');
   }
 
+  function wsUrl() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${location.host}/ws?token=${encodeURIComponent(state.token)}`;
+  }
+
   function connect() {
     if (!state.token) return Promise.reject(new Error('Token yo\u2018q'));
-    if (state.ws && (state.ws.readyState === 0 || state.ws.readyState === 1)) return Promise.resolve();
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${location.host}/ws?token=${encodeURIComponent(state.token)}`;
+    if (state.connected) return Promise.resolve();
+    if (state.transport === 'poll') return startPolling();
+
     return new Promise((resolve, reject) => {
       let settled = false;
+      let opened = false;
       let ws;
-      try { ws = new WebSocket(url); } catch (err) { return reject(err); }
+
+      const fallback = () => {
+        if (settled) return;
+        settled = true;
+        state.ws = null;
+        state.transport = 'poll';
+        startPolling().then(resolve, (err) => reject(err));
+      };
+
+      try {
+        ws = new WebSocket(wsUrl());
+      } catch (_) {
+        fallback();
+        return;
+      }
       state.ws = ws;
+
+      const timer = setTimeout(() => {
+        if (opened) return;
+        try { ws.close(); } catch (_) {}
+        fallback();
+      }, 5000);
+
       ws.onopen = () => {
+        opened = true;
+        clearTimeout(timer);
+        state.transport = 'ws';
         state.connected = true;
         state.attempts = 0;
-        emit('open', {});
+        emit('open', { transport: 'ws' });
         if (!settled) { settled = true; resolve(); }
       };
+
       ws.onmessage = (ev) => {
         let msg;
         try { msg = JSON.parse(ev.data); } catch (_) { return; }
-        if (!msg || !msg.type) return;
-        emit(msg.type, msg);
-        emit('message', msg);
+        dispatch(msg);
       };
+
+      ws.onerror = () => {
+        if (opened) return;
+        clearTimeout(timer);
+        fallback();
+      };
+
       ws.onclose = () => {
-        const wasConnected = state.connected;
-        state.connected = false;
+        clearTimeout(timer);
+        const wasConnected = opened || state.connected;
         state.ws = null;
+        if (!settled) { fallback(); return; }
+        state.connected = false;
         emit('close', {});
-        if (!settled) { settled = true; reject(new Error('Ulanish rad etildi')); return; }
         if (state.token && wasConnected) scheduleReconnect();
       };
-      ws.onerror = () => {
-        if (!settled) { settled = true; reject(new Error('WebSocket xatosi')); }
-      };
     });
+  }
+
+  async function startPolling() {
+    if (state.polling) return;
+    const open = await api('/api/rt/open', { method: 'POST', body: { token: state.token } });
+    state.sid = open.sid;
+    state.polling = true;
+    state.transport = 'poll';
+    state.connected = true;
+    state.attempts = 0;
+    emit('open', { transport: 'poll' });
+    pollLoop();
+  }
+
+  async function pollLoop() {
+    while (state.polling && state.sid) {
+      const sid = state.sid;
+      try {
+        const res = await fetch(`/api/rt/poll?sid=${encodeURIComponent(sid)}`, {
+          headers: state.token ? { Authorization: 'Bearer ' + state.token } : {}
+        });
+        if (res.status === 410) {
+          state.polling = false;
+          state.sid = null;
+          state.connected = false;
+          emit('close', {});
+          if (state.token) scheduleReconnect();
+          return;
+        }
+        if (!res.ok) throw new Error('poll ' + res.status);
+        const data = await res.json();
+        for (const msg of data.messages || []) dispatch(msg);
+      } catch (_) {
+        if (!state.polling) return;
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
   }
 
   function scheduleReconnect() {
     if (state.reconnecting) return;
     state.reconnecting = true;
     const delay = Math.min(8000, 600 * Math.pow(1.6, state.attempts++));
-    setTimeout(() => {
+    setTimeout(async () => {
       state.reconnecting = false;
       if (!state.token) return;
-      connect().then(() => emit('reconnected', {})).catch(() => scheduleReconnect());
+      try {
+        if (state.transport === 'poll') await startPolling();
+        else await connect();
+        emit('reconnected', {});
+      } catch (_) {
+        scheduleReconnect();
+      }
     }, delay);
   }
 
   function send(type, payload = {}) {
-    if (!state.ws || state.ws.readyState !== 1) return false;
-    state.ws.send(JSON.stringify({ type, ...payload }));
-    return true;
+    const msg = { type, ...payload };
+    if (state.ws && state.ws.readyState === 1) {
+      state.ws.send(JSON.stringify(msg));
+      return true;
+    }
+    if (state.polling && state.sid) {
+      fetch('/api/rt/send', {
+        method: 'POST',
+        headers: Object.assign(
+          { 'Content-Type': 'application/json' },
+          state.token ? { Authorization: 'Bearer ' + state.token } : {}
+        ),
+        body: JSON.stringify({ sid: state.sid, msg })
+      }).catch(() => {});
+      return true;
+    }
+    return false;
   }
 
   function disconnect() {
     state.token = null;
+    state.polling = false;
+    if (state.sid) {
+      const sid = state.sid;
+      state.sid = null;
+      fetch('/api/rt/close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sid })
+      }).catch(() => {});
+    }
     if (state.ws) {
       try { state.ws.close(); } catch (_) {}
       state.ws = null;
     }
     state.connected = false;
     state.user = null;
+    state.transport = 'ws';
   }
 
   async function register(username, password, ownerCode) {
@@ -174,6 +285,7 @@
     get user() { return state.user; },
     set user(v) { state.user = v; },
     get connected() { return state.connected; },
-    get token() { return state.token; }
+    get token() { return state.token; },
+    get transport() { return state.transport; }
   };
 })();
