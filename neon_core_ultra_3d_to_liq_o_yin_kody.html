@@ -1,0 +1,3201 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEON CORE ULTRA 3D — Jamoaviy Kiber Jang</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+    /* Barcha elementlar uchun asosiy qutilash va matn tanlashni cheklash */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050814;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .font-display {
+      font-family: 'Rajdhani', sans-serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .crosshair-wrap {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 25;
+      transition: transform 0.08s ease-out;
+    }
+
+    .crosshair-wrap.aiming {
+      transform: translate(-50%, -50%) scale(0.74);
+    }
+
+    .crosshair-wrap.hit-flash {
+      filter: drop-shadow(0 0 10px #fde047);
+    }
+
+    #damage-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 18;
+      opacity: 0;
+      transition: opacity 0.14s ease-out;
+      background: radial-gradient(circle at center, transparent 45%, rgba(239, 68, 68, 0.62) 100%);
+    }
+
+    #scope-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 16;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+      background: radial-gradient(circle at center, transparent 34%, rgba(2, 6, 23, 0.78) 100%);
+      box-shadow: inset 0 0 80px rgba(34, 211, 238, 0.25);
+    }
+
+    .dmg-popup {
+      position: fixed;
+      transform: translate(-50%, -50%);
+      font-family: 'Rajdhani', sans-serif;
+      font-weight: 700;
+      pointer-events: none;
+      z-index: 26;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+      animation: floatUp 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.85); }
+      35% { opacity: 1; transform: translate(-50%, -85%) scale(1.14); }
+      100% { opacity: 0; transform: translate(-50%, -140%) scale(0.95); }
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 9999px;
+    }
+
+    .touch-zone {
+      position: fixed;
+      bottom: 20px;
+      z-index: 30;
+      display: none;
+    }
+
+    @media (hover: none) and (pointer: coarse) {
+      .touch-zone.mobile-only {
+        display: flex;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="damage-vignette"></div>
+  <div id="scope-vignette"></div>
+  <div id="floating-layer" class="fixed inset-0 pointer-events-none z-20 overflow-hidden"></div>
+
+  <!-- Toast Banner -->
+  <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-all duration-300 -translate-y-2">
+    <div class="px-4 py-2 rounded-xl bg-slate-900/95 border border-cyan-400/40 text-cyan-200 text-sm font-semibold shadow-xl backdrop-blur-md">
+      <span id="toast-text">Xabar</span>
+    </div>
+  </div>
+
+  <!-- Top HUD -->
+  <div id="game-hud" class="hidden fixed top-0 inset-x-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-6xl mx-auto flex items-start justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+        <div class="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-950/85 border border-slate-700/70 backdrop-blur-md shadow-lg">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-950 border border-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>
+            <span class="text-xs font-semibold text-cyan-200">BIZ (QORA)</span>
+            <span id="hud-blue-score" class="font-display text-xl font-bold text-white">0</span>
+          </div>
+          <span class="text-slate-600 font-bold">/</span>
+          <div class="flex items-center gap-1.5">
+            <span id="hud-red-score" class="font-display text-xl font-bold text-white">0</span>
+            <span class="text-xs font-semibold text-rose-300">DUSHMAN (OQ)</span>
+            <span class="w-2.5 h-2.5 rounded-full bg-white border border-rose-400 shadow-[0_0_8px_#f43f5e]"></span>
+          </div>
+          <div class="h-4 w-px bg-slate-800 mx-1"></div>
+          <div class="text-xs text-slate-300">
+            Maqsad: <span class="font-bold text-cyan-300">25</span>
+          </div>
+          <div class="h-4 w-px bg-slate-800 mx-1"></div>
+          <div class="text-xs text-sky-300 font-semibold">
+            🛡️ <span id="hud-armor-text" class="font-display text-sm text-white">0</span>
+          </div>
+          <div class="h-4 w-px bg-slate-800 mx-1"></div>
+          <div class="text-xs text-amber-300 font-semibold">
+            💣 (G): <span id="hud-grenade-count" class="font-display text-sm text-white">2</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-950/85 border border-amber-500/30 backdrop-blur-md shadow-lg">
+          <span class="text-amber-400 text-sm">🪙</span>
+          <span id="hud-coins" class="font-display text-base font-bold text-amber-300">0</span>
+        </div>
+      </div>
+
+      <div class="hidden md:flex flex-col items-center gap-1.5">
+        <div id="hud-timer" class="px-3.5 py-1 rounded-full bg-slate-950/85 border border-slate-700/70 font-display text-sm font-bold tracking-wider text-cyan-300">
+          03:00
+        </div>
+        <div id="hud-zone-status" class="px-3 py-0.5 rounded-full bg-sky-950/85 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
+          Xavfsiz Zona: Faol
+        </div>
+        <div id="killfeed-box" class="flex flex-col items-center gap-1"></div>
+      </div>
+
+      <div class="flex items-start gap-2 pointer-events-auto">
+        <button id="btn-quality-toggle" onclick="toggleGraphicsQuality()" class="px-3 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-cyan-500/35 text-xs font-semibold text-cyan-300 backdrop-blur-md transition cursor-pointer">
+          Grafika: <span id="hud-quality-label">ULTRA</span>
+        </button>
+        <button onclick="restartMatch()" class="px-3 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-amber-500/35 text-xs font-semibold text-amber-300 backdrop-blur-md transition cursor-pointer">
+          🔄 Qayta (R)
+        </button>
+        <button onclick="openLobbyModal()" class="px-3 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-xs font-semibold text-slate-200 backdrop-blur-md transition cursor-pointer">
+          🏠 Menyu (ESC)
+        </button>
+        <canvas id="pubg-minimap" width="116" height="116" class="hidden sm:block rounded-2xl bg-slate-950/90 border border-emerald-400/40 shadow-lg"></canvas>
+      </div>
+    </div>
+
+    <div class="max-w-5xl mx-auto mt-2 flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold">
+      <span class="px-2.5 py-1 rounded-full bg-slate-950/80 border border-slate-700/70 text-cyan-300">
+        ⚡ O‘ldirish: <span id="hud-player-kills" class="font-display text-sm text-white">0</span>
+      </span>
+      <span class="px-2.5 py-1 rounded-full bg-slate-950/80 border border-slate-700/70 text-emerald-300">
+        💨 Dash (Shift): <span id="hud-dash-status" class="text-white">TAYYOR</span>
+      </span>
+      <span class="px-2.5 py-1 rounded-full bg-slate-950/80 border border-slate-700/70 text-slate-300">
+        🖱️ Sichqonchani bosing: Kamera • O‘ng tugma: Poylash
+      </span>
+    </div>
+  </div>
+
+  <!-- Crosshair -->
+  <div id="crosshair-wrap" class="crosshair-wrap hidden">
+    <svg id="crosshair-svg" width="64" height="64" viewBox="0 0 64 64" fill="none"></svg>
+  </div>
+
+  <!-- Respawn Overlay -->
+  <div id="respawn-overlay" class="hidden fixed inset-0 z-20 flex items-center justify-center pointer-events-none bg-slate-950/35 backdrop-blur-[2px]">
+    <div class="px-6 py-5 rounded-3xl bg-slate-950/95 border border-rose-500/40 text-center shadow-2xl">
+      <div class="text-xs uppercase tracking-widest text-rose-400 font-bold mb-1">Siz yo‘q qilindingiz</div>
+      <div class="font-display text-2xl sm:text-3xl font-bold text-white mb-1">
+        Qayta tirilish: <span id="respawn-timer-num" class="text-cyan-400">2.0s</span>
+      </div>
+      <div class="text-xs text-slate-400">Jamoangizga tez orada qaytasiz...</div>
+    </div>
+  </div>
+
+  <!-- Bottom HUD -->
+  <div id="bottom-hud" class="hidden fixed bottom-0 inset-x-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-950/85 border border-slate-700/70 backdrop-blur-md shadow-xl w-full sm:w-auto">
+        <div class="flex-1 sm:w-44">
+          <div class="flex justify-between text-xs font-semibold mb-1">
+            <span class="text-emerald-400">❤️ JON</span>
+            <span id="hud-hp-text" class="font-display text-sm font-bold text-white">115 / 115</span>
+          </div>
+          <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="hud-hp-bar" class="h-full w-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-150"></div>
+          </div>
+        </div>
+
+        <div class="h-8 w-px bg-slate-800"></div>
+
+        <div class="text-center">
+          <div class="text-[11px] text-amber-300/90 font-semibold">⚡ YADRO</div>
+          <div id="hud-carried-cores" class="font-display text-lg font-bold text-amber-400 leading-tight">0</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-950/85 border border-slate-700/70 backdrop-blur-md shadow-xl w-full sm:w-auto justify-between sm:justify-start">
+        <div>
+          <div id="hud-weapon-name" class="font-display text-base font-bold text-cyan-300 leading-none">PLAZMA AVTOMAT</div>
+          <div id="hud-skin-name" class="text-[11px] text-slate-400 mt-0.5">Standart Skin</div>
+        </div>
+        <div class="h-7 w-px bg-slate-800"></div>
+        <div class="text-right">
+          <div id="hud-aim-badge" class="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
+            O‘ng tugma: Poylash
+          </div>
+          <div class="text-[10px] text-slate-400 mt-1">WASD • Space • G Granata • 1-3</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Controls -->
+  <div class="touch-zone mobile-only left-4 bottom-24 flex-col gap-2">
+    <div class="grid grid-cols-3 gap-1.5 w-32 h-32">
+      <div></div>
+      <button data-key="KeyW" class="touch-btn rounded-xl bg-slate-900/85 border border-slate-600 text-white font-bold">▲</button>
+      <div></div>
+      <button data-key="KeyA" class="touch-btn rounded-xl bg-slate-900/85 border border-slate-600 text-white font-bold">◀</button>
+      <button data-key="KeyS" class="touch-btn rounded-xl bg-slate-900/85 border border-slate-600 text-white font-bold">▼</button>
+      <button data-key="KeyD" class="touch-btn rounded-xl bg-slate-900/85 border border-slate-600 text-white font-bold">▶</button>
+    </div>
+  </div>
+  <div class="touch-zone mobile-only right-4 bottom-24 flex-col gap-2">
+    <button id="mobile-shoot-btn" class="px-5 py-3.5 rounded-2xl bg-rose-600/90 border border-rose-300/40 text-white font-display font-bold shadow-lg">OTISH</button>
+    <button id="mobile-aim-btn" class="px-5 py-2.5 rounded-2xl bg-sky-600/90 border border-sky-300/40 text-white font-display text-sm font-bold shadow-lg">POYLASH</button>
+    <button data-key="Space" class="touch-btn px-5 py-2.5 rounded-2xl bg-emerald-600/90 border border-emerald-300/40 text-white font-display text-sm font-bold shadow-lg">SAKRASH</button>
+  </div>
+
+  <!-- Lobby Modal -->
+  <div id="lobby-modal" class="fixed inset-0 z-30 flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="w-full max-w-6xl max-h-[94vh] flex flex-col rounded-3xl bg-slate-900/95 border border-slate-700/80 shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden">
+      <div class="px-4 sm:px-6 py-3.5 bg-slate-950/85 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-400 via-blue-600 to-fuchsia-600 flex items-center justify-center font-display text-xl font-bold text-white shadow-lg">
+            NC
+          </div>
+          <div>
+            <h1 class="font-display text-xl sm:text-2xl font-bold tracking-wide text-white leading-none">
+              NEON CORE <span class="text-cyan-400">ULTRA 3D</span>
+            </h1>
+            <p class="text-xs text-slate-400 mt-0.5">4v4 Kiber Jang • Biz Qora / Dushman Oq • 2s Respawn</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl bg-amber-500/15 border border-amber-400/40">
+            <span>🪙</span>
+            <span id="lobby-coins" class="font-display text-lg font-bold text-amber-300">500</span>
+          </div>
+          <button onclick="addBonusCoins()" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-xs font-semibold text-amber-200 transition cursor-pointer">
+            +250 Tanga
+          </button>
+          <button onclick="startOrResumeMatch()" class="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 font-display text-base font-bold text-white shadow-lg shadow-cyan-500/25 transition cursor-pointer">
+            ⚔️ JANGGA KIRISH
+          </button>
+        </div>
+      </div>
+
+      <div class="px-4 sm:px-6 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap gap-2">
+        <button data-tab="characters" onclick="switchTab('characters')" class="lobby-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 transition cursor-pointer">
+          🦸 Personaj & Kiyimlar
+        </button>
+        <button data-tab="weapons" onclick="switchTab('weapons')" class="lobby-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 hover:border-slate-600 transition cursor-pointer">
+          🔫 Qurollar & Skinlar
+        </button>
+        <button data-tab="crosshair" onclick="switchTab('crosshair')" class="lobby-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 hover:border-slate-600 transition cursor-pointer">
+          🎯 Pritsel & Boshqaruv
+        </button>
+        <button data-tab="appstudio" onclick="switchTab('appstudio')" class="lobby-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 hover:border-slate-600 transition cursor-pointer">
+          💾 Ilova & Ertangi Reja
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6">
+        <!-- TAB 1: CHARACTERS & OUTFITS -->
+        <div id="tab-characters" class="lobby-tab-panel grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 flex flex-col items-center justify-between p-4 rounded-2xl bg-slate-950/70 border border-slate-800">
+            <div class="w-full flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">3D Personaj Ko‘rinishi</span>
+              <span id="preview-char-team" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-cyan-300 border border-cyan-400/30">
+                Bizning Jamoa (Qora)
+              </span>
+            </div>
+
+            <div class="relative w-full h-64 sm:h-72 rounded-2xl overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-indigo-950/60 border border-slate-800/90">
+              <canvas id="char-preview-canvas" class="w-full h-full block"></canvas>
+              <div class="absolute bottom-2.5 inset-x-3 flex justify-between items-center text-[11px] text-slate-300 bg-slate-950/80 px-3 py-1.5 rounded-xl backdrop-blur-sm">
+                <span id="preview-char-title" class="font-bold text-white">Kiber Vanguard</span>
+                <span id="preview-outfit-title" class="text-amber-300 font-semibold">Kiyim: Standart Zirh</span>
+              </div>
+            </div>
+
+            <p id="preview-char-desc" class="text-xs text-slate-400 text-center mt-3 leading-relaxed"></p>
+          </div>
+
+          <div class="lg:col-span-7 flex flex-col gap-5">
+            <div>
+              <h2 class="font-display text-lg font-bold text-white mb-2.5">1. Personajni tanlang</h2>
+              <div id="character-list" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-2.5">
+                <h2 class="font-display text-lg font-bold text-white">2. Personaj kiyimlari (Do‘kon)</h2>
+                <span class="text-xs text-slate-400">Kiyim 3D modelda darhol ko‘rinadi</span>
+              </div>
+              <div id="outfit-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: WEAPONS & SKINS -->
+        <div id="tab-weapons" class="lobby-tab-panel hidden grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 flex flex-col items-center justify-between p-4 rounded-2xl bg-slate-950/70 border border-slate-800">
+            <div class="w-full flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-amber-400">3D Qurol & Skin Ko‘rinishi</span>
+              <span id="preview-weapon-stats" class="text-xs font-semibold text-cyan-300">Zarar: 25</span>
+            </div>
+
+            <div class="relative w-full h-64 sm:h-72 rounded-2xl overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 border border-slate-800">
+              <canvas id="weapon-preview-canvas" class="w-full h-full block"></canvas>
+              <div class="absolute bottom-2.5 inset-x-3 flex justify-between items-center text-[11px] bg-slate-950/80 px-3 py-1.5 rounded-xl backdrop-blur-sm">
+                <span id="preview-weapon-name" class="font-bold text-white">Plazma Avtomat</span>
+                <span id="preview-skin-name" class="text-fuchsia-300 font-semibold">Skin: Standart Skin</span>
+              </div>
+            </div>
+
+            <p id="preview-weapon-desc" class="text-xs text-slate-400 text-center mt-3"></p>
+          </div>
+
+          <div class="lg:col-span-7 flex flex-col gap-5">
+            <div>
+              <h2 class="font-display text-lg font-bold text-white mb-2.5">1. Qurolni tanlang</h2>
+              <div id="weapon-list" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-2.5">
+                <h2 class="font-display text-lg font-bold text-white">2. Qurol skinlari (Do‘kon)</h2>
+                <span class="text-xs text-slate-400">3D qurol va o‘q iziga yangi rang beradi</span>
+              </div>
+              <div id="weapon-skin-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: CROSSHAIR & CONTROLS -->
+        <div id="tab-crosshair" class="lobby-tab-panel hidden grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-6 p-5 rounded-2xl bg-slate-950/70 border border-slate-800">
+            <h2 class="font-display text-lg font-bold text-white mb-3">Pritsel (Nishon) uslubi</h2>
+            <div id="crosshair-style-list" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5"></div>
+
+            <h3 class="font-display text-base font-bold text-white mb-2.5">Pritsel rangi</h3>
+            <div id="crosshair-color-list" class="flex flex-wrap gap-2.5"></div>
+          </div>
+
+          <div class="lg:col-span-6 p-5 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-col justify-between">
+            <div>
+              <h2 class="font-display text-lg font-bold text-white mb-3">Boshqaruv va O‘yin qoidalari</h2>
+              <ul class="space-y-2 text-xs sm:text-sm text-slate-300">
+                <li class="flex justify-between py-1.5 border-b border-slate-800/80">
+                  <span class="text-slate-400">Harakatlanish</span>
+                  <span class="font-semibold text-cyan-300">W A S D yoki Strelkalar</span>
+                </li>
+                <li class="flex justify-between py-1.5 border-b border-slate-800/80">
+                  <span class="text-slate-400">Sakrash / Dash</span>
+                  <span class="font-semibold text-emerald-300">Space / Shift</span>
+                </li>
+                <li class="flex justify-between py-1.5 border-b border-slate-800/80">
+                  <span class="text-slate-400">Poylash (Zoom)</span>
+                  <span class="font-semibold text-amber-300">Sichqoncha o‘ng tugmasi</span>
+                </li>
+                <li class="flex justify-between py-1.5 border-b border-slate-800/80">
+                  <span class="text-slate-400">Granata uloqtirish</span>
+                  <span class="font-semibold text-rose-300">G tugmasi</span>
+                </li>
+                <li class="flex justify-between py-1.5 border-b border-slate-800/80">
+                  <span class="text-slate-400">Qurol almashtirish</span>
+                  <span class="font-semibold text-cyan-300">1, 2, 3 tugmalar</span>
+                </li>
+                <li class="flex justify-between py-1.5">
+                  <span class="text-slate-400">Qayta tirilish</span>
+                  <span class="font-semibold text-white">2.0 soniya avtomatik respawn</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <span class="text-xs text-slate-400">3D Grafika sifati:</span>
+              <button onclick="toggleGraphicsQuality()" class="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-xs font-bold text-cyan-300 transition cursor-pointer">
+                Hozir: <span id="modal-quality-label">ULTRA</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: APP STUDIO / SAVE & TOMORROW ROADMAP -->
+        <div id="tab-appstudio" class="lobby-tab-panel hidden grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-6 p-5 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <h2 class="font-display text-lg font-bold text-white">Ilova Ma’lumotlari & Saqlash</h2>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                  Avto-Saqlash Faol
+                </span>
+              </div>
+              <p class="text-xs text-slate-400 mb-4">
+                Tangalar, kiyimlar, qurol skinlari, pritsel va ertangi g‘oyalar brauzer xotirasida (<span class="text-cyan-300">localStorage</span>) avtomatik saqlanadi.
+              </p>
+
+              <div class="grid grid-cols-2 gap-2.5 mb-4">
+                <button onclick="exportProfileJson()" class="py-2.5 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-xs font-bold text-cyan-200 transition cursor-pointer">
+                  📤 Nusxa olish (JSON)
+                </button>
+                <button onclick="importProfileJsonPrompt()" class="py-2.5 px-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-xs font-bold text-indigo-200 transition cursor-pointer">
+                  📥 JSON tiklash
+                </button>
+              </div>
+
+              <textarea id="profile-json-box" rows="4" readonly class="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-[11px] text-slate-300 font-mono focus:outline-none"></textarea>
+            </div>
+
+            <div class="flex items-center justify-between pt-3 border-t border-slate-800">
+              <span class="text-xs text-slate-400">Ilova versiyasi: <strong class="text-white">v2.2 Standalone</strong></span>
+              <button onclick="resetAppProfile()" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-bold text-rose-300 transition cursor-pointer">
+                🗑️ Profilni yangilash
+              </button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 p-5 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-col justify-between gap-4">
+            <div>
+              <h2 class="font-display text-lg font-bold text-white mb-2">Ertangi Takomillashtirish Daftarchasi</h2>
+              <p class="text-xs text-slate-400 mb-3">
+                Ertaga nimalar qo‘shmoqchiligingizni yozib qo‘ying — saqlanib qoladi:
+              </p>
+              <textarea id="dev-notes-input" oninput="saveDevNotes(this.value)" rows="7" placeholder="Masalan:&#10;- Yangi xarita qo‘shish&#10;- Yangi qurol va skinlar&#10;- Botlarning aqlliligini kuchaytirish" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-xs sm:text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"></textarea>
+            </div>
+            <div class="text-[11px] text-emerald-300/90 flex items-center justify-between">
+              <span id="dev-notes-status">✓ Eslatmalar saqlandi</span>
+              <span class="text-slate-500">ESC — Menyuga qaytish</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match End Modal -->
+  <div id="match-end-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700 p-6 text-center shadow-2xl">
+      <div id="end-badge" class="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-2 bg-cyan-500/20 text-cyan-300">
+        Jang yakunlandi
+      </div>
+      <h2 id="end-title" class="font-display text-3xl font-bold text-white mb-1">QORA JAMOA G‘ALABA QOZONDI!</h2>
+      <p id="end-subtitle" class="text-sm text-slate-400 mb-5">Ajoyib jamoaviy harakat!</p>
+
+      <div class="grid grid-cols-2 gap-3 mb-6">
+        <div class="p-3 rounded-2xl bg-slate-950/80 border border-cyan-500/30">
+          <div class="text-xs text-cyan-300 font-semibold">BIZNING JAMOA (QORA)</div>
+          <div id="end-blue-score" class="font-display text-2xl font-bold text-white">0</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-slate-950/80 border border-rose-500/30">
+          <div class="text-xs text-rose-400 font-semibold">DUSHMAN JAMOA (OQ)</div>
+          <div id="end-red-score" class="font-display text-2xl font-bold text-white">0</div>
+        </div>
+      </div>
+
+      <div class="mb-5 p-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 flex justify-around">
+        <div>O‘ldirish: <span id="end-player-kills" class="font-display text-base font-bold text-cyan-300">0</span></div>
+        <div>Yadrolar: <span id="end-player-cores" class="font-display text-base font-bold text-amber-300">0</span></div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button onclick="restartMatch()" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 font-display text-base font-bold text-white shadow-lg transition cursor-pointer">
+          🔄 QAYTA BOSHLASH
+        </button>
+        <button onclick="closeEndAndOpenLobby()" class="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 font-display text-base font-bold text-slate-200 transition cursor-pointer">
+          🛒 DO‘KON
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. KATALOG MA'LUMOTLARI
+    // =========================================================================
+    const CHARACTERS = [
+      {
+        id: 'vanguard',
+        name: 'Kiber Vanguard',
+        desc: 'Muvozanatli jangchi. Barqaror tezlik va ishonchli himoya.',
+        speed: 7.4,
+        maxHp: 115,
+        visorColor: '#38bdf8',
+        baseColor: '#2563eb'
+      },
+      {
+        id: 'phantom',
+        name: 'Fantom Tezkor',
+        desc: 'Juda chaqqon hujumchi. Tez yuguradi va raqibni tez nishonga oladi.',
+        speed: 8.8,
+        maxHp: 95,
+        visorColor: '#c084fc',
+        baseColor: '#7e22ce'
+      },
+      {
+        id: 'titan',
+        name: 'Titan Qalqon',
+        desc: 'Og‘ir zirhli jangchi. Ko‘proq jon va mustahkam bardosh.',
+        speed: 6.2,
+        maxHp: 145,
+        visorColor: '#fbbf24',
+        baseColor: '#059669'
+      }
+    ];
+
+    const OUTFITS = [
+      {
+        id: 'default',
+        name: 'Standart Zirh',
+        price: 0,
+        primaryHex: null,
+        accentHex: '#38bdf8',
+        helmetStyle: 'visor',
+        badge: 'Boshlang‘ich'
+      },
+      {
+        id: 'neon_samurai',
+        name: 'Neon Samuray',
+        price: 200,
+        primaryHex: '#0f172a',
+        accentHex: '#f43f5e',
+        helmetStyle: 'crest',
+        badge: 'Kiber Kiyim'
+      },
+      {
+        id: 'solar_gold',
+        name: 'Quyosh Oltini',
+        price: 350,
+        primaryHex: '#f59e0b',
+        accentHex: '#fef08a',
+        helmetStyle: 'crown',
+        badge: 'Premium'
+      },
+      {
+        id: 'arctic_void',
+        name: 'Qutb Bo‘shlig‘i',
+        price: 500,
+        primaryHex: '#1e1b4b',
+        accentHex: '#22d3ee',
+        helmetStyle: 'crest',
+        badge: 'Elita'
+      }
+    ];
+
+    const WEAPONS = [
+      {
+        id: 'rifle',
+        name: 'Plazma Avtomat',
+        keyNum: '1',
+        desc: 'Tezkor otish va barqaror zarar. O‘ng tugma bilan aniq poylaydi.',
+        damage: 25,
+        fireRate: 0.13,
+        pellets: 1,
+        spreadHip: 0.018,
+        spreadAim: 0.002,
+        bulletSpeed: 110,
+        bodyColor: '#334155'
+      },
+      {
+        id: 'sniper',
+        name: 'Kvant Snayper',
+        keyNum: '2',
+        desc: 'Uzoq masofaga katta zarar beradi. Poylashda o‘ta aniq.',
+        damage: 72,
+        fireRate: 0.62,
+        pellets: 1,
+        spreadHip: 0.025,
+        spreadAim: 0.0005,
+        bulletSpeed: 150,
+        bodyColor: '#1e293b'
+      },
+      {
+        id: 'scatter',
+        name: 'Yadro Sochma',
+        keyNum: '3',
+        desc: 'Yaqin jangda 5 ta zarra chiqaradi. Tez zarba berish uchun kuchli.',
+        damage: 17,
+        fireRate: 0.42,
+        pellets: 5,
+        spreadHip: 0.065,
+        spreadAim: 0.028,
+        bulletSpeed: 96,
+        bodyColor: '#3f3f46'
+      }
+    ];
+
+    const WEAPON_SKINS = [
+      { id: 'standard', name: 'Standart Skin', price: 0, color: '#64748b', glow: '#38bdf8' },
+      { id: 'hyper_crimson', name: 'Qizil Alanga', price: 180, color: '#ef4444', glow: '#fb7185' },
+      { id: 'cyber_emerald', name: 'Zumrad Kiber', price: 300, color: '#10b981', glow: '#6ee7b7' },
+      { id: 'galaxy_pulse', name: 'Galaktika Impuls', price: 450, color: '#a855f7', glow: '#e879f9' }
+    ];
+
+    const CROSSHAIR_STYLES = [
+      { id: 'cross', label: 'Xoch' },
+      { id: 'dot', label: 'Nuqta' },
+      { id: 'circle', label: 'Doira' },
+      { id: 'chevron', label: 'Burchak' }
+    ];
+
+    const CROSSHAIR_COLORS = [
+      { id: '#22d3ee', name: 'Moviy' },
+      { id: '#4ade80', name: 'Yashil' },
+      { id: '#facc15', name: 'Sariq' },
+      { id: '#fb7185', name: 'Pushti' },
+      { id: '#ffffff', name: 'Oq' }
+    ];
+
+    // =========================================================================
+    // 2. OVOZ TIZIMI (WEB AUDIO API)
+    // =========================================================================
+    const sound = {
+      ctx: null,
+      ensure() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      playTone(freq, duration, type = 'sine', gainVal = 0.08, slideTo = null) {
+        try {
+          this.ensure();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (_) {}
+      },
+      shoot(weaponId) {
+        if (weaponId === 'sniper') this.playTone(340, 0.16, 'sawtooth', 0.09, 85);
+        else if (weaponId === 'scatter') this.playTone(190, 0.14, 'square', 0.08, 60);
+        else this.playTone(520, 0.07, 'triangle', 0.06, 180);
+      },
+      hit() {
+        this.playTone(880, 0.05, 'sine', 0.07, 1180);
+      },
+      pickup() {
+        this.playTone(620, 0.12, 'triangle', 0.08, 980);
+      },
+      explosion() {
+        this.playTone(130, 0.35, 'sawtooth', 0.14, 34);
+      }
+    };
+
+    // =========================================================================
+    // 3. PROFIL, SAQLASH VA THREE.JS SAHNASI
+    // =========================================================================
+    const STORAGE_KEY = 'neon_core_ultra_3d_app_v1';
+
+    const profile = {
+      coins: 500,
+      selectedCharId: 'vanguard',
+      ownedOutfits: ['default'],
+      selectedOutfitId: 'default',
+      selectedWeaponId: 'rifle',
+      ownedSkins: ['standard'],
+      selectedSkinId: 'standard',
+      crosshairStyle: 'cross',
+      crosshairColor: '#22d3ee',
+      ultraGraphics: true,
+      devNotes: ''
+    };
+
+    function saveProfileToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+        const jsonBox = document.getElementById('profile-json-box');
+        if (jsonBox) {
+          jsonBox.value = JSON.stringify({
+            coins: profile.coins,
+            selectedCharId: profile.selectedCharId,
+            ownedOutfits: profile.ownedOutfits,
+            selectedOutfitId: profile.selectedOutfitId,
+            selectedWeaponId: profile.selectedWeaponId,
+            ownedSkins: profile.ownedSkins,
+            selectedSkinId: profile.selectedSkinId,
+            crosshairStyle: profile.crosshairStyle,
+            crosshairColor: profile.crosshairColor,
+            ultraGraphics: profile.ultraGraphics,
+            devNotes: profile.devNotes
+          }, null, 2);
+        }
+      } catch (_) {}
+    }
+
+    function loadProfileFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.coins === 'number') profile.coins = Math.max(0, Math.floor(parsed.coins));
+        if (CHARACTERS.some(c => c.id === parsed.selectedCharId)) profile.selectedCharId = parsed.selectedCharId;
+        if (Array.isArray(parsed.ownedOutfits)) {
+          const valid = parsed.ownedOutfits.filter(id => OUTFITS.some(o => o.id === id));
+          profile.ownedOutfits = Array.from(new Set(['default', ...valid]));
+        }
+        if (OUTFITS.some(o => o.id === parsed.selectedOutfitId) && profile.ownedOutfits.includes(parsed.selectedOutfitId)) {
+          profile.selectedOutfitId = parsed.selectedOutfitId;
+        }
+        if (WEAPONS.some(w => w.id === parsed.selectedWeaponId)) profile.selectedWeaponId = parsed.selectedWeaponId;
+        if (Array.isArray(parsed.ownedSkins)) {
+          const validS = parsed.ownedSkins.filter(id => WEAPON_SKINS.some(s => s.id === id));
+          profile.ownedSkins = Array.from(new Set(['standard', ...validS]));
+        }
+        if (WEAPON_SKINS.some(s => s.id === parsed.selectedSkinId) && profile.ownedSkins.includes(parsed.selectedSkinId)) {
+          profile.selectedSkinId = parsed.selectedSkinId;
+        }
+        if (CROSSHAIR_STYLES.some(st => st.id === parsed.crosshairStyle)) profile.crosshairStyle = parsed.crosshairStyle;
+        if (CROSSHAIR_COLORS.some(cc => cc.id === parsed.crosshairColor)) profile.crosshairColor = parsed.crosshairColor;
+        if (typeof parsed.ultraGraphics === 'boolean') profile.ultraGraphics = parsed.ultraGraphics;
+        if (typeof parsed.devNotes === 'string') profile.devNotes = parsed.devNotes;
+      } catch (_) {}
+    }
+
+    function saveDevNotes(val) {
+      profile.devNotes = String(val || '');
+      saveProfileToStorage();
+      const st = document.getElementById('dev-notes-status');
+      if (st) st.textContent = '✓ Eslatmalar saqlandi';
+    }
+    window.saveDevNotes = saveDevNotes;
+
+    function exportProfileJson() {
+      saveProfileToStorage();
+      const box = document.getElementById('profile-json-box');
+      if (!box) return;
+      box.readOnly = false;
+      box.select();
+      try {
+        document.execCommand('copy');
+        showToast('📋 JSON profil nusxalandi!');
+      } catch (_) {
+        showToast('JSON quyidagi oynada tayyor!');
+      }
+      box.readOnly = true;
+    }
+    window.exportProfileJson = exportProfileJson;
+
+    function importProfileJsonPrompt() {
+      const box = document.getElementById('profile-json-box');
+      if (!box) return;
+      box.readOnly = false;
+      box.focus();
+      const raw = box.value.trim();
+      try {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.coins === 'number') profile.coins = Math.max(0, Math.floor(parsed.coins));
+        if (CHARACTERS.some(c => c.id === parsed.selectedCharId)) profile.selectedCharId = parsed.selectedCharId;
+        if (Array.isArray(parsed.ownedOutfits)) {
+          profile.ownedOutfits = Array.from(new Set(['default', ...parsed.ownedOutfits.filter(id => OUTFITS.some(o => o.id === id))]));
+        }
+        if (OUTFITS.some(o => o.id === parsed.selectedOutfitId) && profile.ownedOutfits.includes(parsed.selectedOutfitId)) {
+          profile.selectedOutfitId = parsed.selectedOutfitId;
+        }
+        if (WEAPONS.some(w => w.id === parsed.selectedWeaponId)) profile.selectedWeaponId = parsed.selectedWeaponId;
+        if (Array.isArray(parsed.ownedSkins)) {
+          profile.ownedSkins = Array.from(new Set(['standard', ...parsed.ownedSkins.filter(id => WEAPON_SKINS.some(s => s.id === id))]));
+        }
+        if (WEAPON_SKINS.some(s => s.id === parsed.selectedSkinId) && profile.ownedSkins.includes(parsed.selectedSkinId)) {
+          profile.selectedSkinId = parsed.selectedSkinId;
+        }
+        if (typeof parsed.devNotes === 'string') profile.devNotes = parsed.devNotes;
+        saveProfileToStorage();
+        rebuildPlayerVisuals();
+        refreshShopAndLobbyUI();
+        showToast('✅ Profil JSON dan tiklandi!');
+      } catch (_) {
+        showToast('JSON formatini tekshiring va qayta bosing.');
+      }
+      box.readOnly = true;
+    }
+    window.importProfileJsonPrompt = importProfileJsonPrompt;
+
+    function resetAppProfile() {
+      profile.coins = 500;
+      profile.selectedCharId = 'vanguard';
+      profile.ownedOutfits = ['default'];
+      profile.selectedOutfitId = 'default';
+      profile.selectedWeaponId = 'rifle';
+      profile.ownedSkins = ['standard'];
+      profile.selectedSkinId = 'standard';
+      profile.crosshairStyle = 'cross';
+      profile.crosshairColor = '#22d3ee';
+      profile.ultraGraphics = true;
+      saveProfileToStorage();
+      rebuildPlayerVisuals();
+      refreshShopAndLobbyUI();
+      showToast('🔄 Profil boshlang‘ich holatga qaytarildi');
+    }
+    window.resetAppProfile = resetAppProfile;
+
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#060b19');
+    scene.fog = new THREE.FogExp2('#060b19', 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 260);
+    scene.add(camera);
+
+    const arenaGroup = new THREE.Group();
+    const dynamicGroup = new THREE.Group();
+    scene.add(arenaGroup);
+    scene.add(dynamicGroup);
+
+    // Yoritish tizimi
+    const hemiLight = new THREE.HemisphereLight('#7dd3fc', '#1e1b4b', 0.95);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight('#f8fafc', 1.35);
+    dirLight.position.set(28, 48, 22);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 140;
+    const dCam = 48;
+    dirLight.shadow.camera.left = -dCam;
+    dirLight.shadow.camera.right = dCam;
+    dirLight.shadow.camera.top = dCam;
+    dirLight.shadow.camera.bottom = -dCam;
+    scene.add(dirLight);
+
+    const bluePoint = new THREE.PointLight('#22d3ee', 2.2, 34);
+    bluePoint.position.set(-22, 7, -22);
+    scene.add(bluePoint);
+
+    const redPoint = new THREE.PointLight('#f43f5e', 2.2, 34);
+    redPoint.position.set(22, 7, 22);
+    scene.add(redPoint);
+
+    // =========================================================================
+    // 4. O'YIN HOLATI
+    // =========================================================================
+    const game = {
+      active: false,
+      pausedInLobby: true,
+      matchOver: false,
+      blueScore: 0,
+      redScore: 0,
+      targetScore: 25,
+      matchTime: 180,
+      zoneRadius: 42,
+      zoneTargetRadius: 11,
+      zoneDamageTimer: 0,
+      zoneMesh: null,
+      loots: [],
+      lootSpawnTimer: 0,
+      airdropTimer: 22,
+      grenades: [],
+      obstacles: [],
+      jumpPads: [],
+      healPads: [],
+      speedPads: [],
+      cores: [],
+      projectiles: [],
+      tracers: [],
+      effects: [],
+      fighters: [],
+      player: null,
+      viewWeaponGroup: null,
+      playerKills: 0,
+      playerCoresCollected: 0,
+      keys: {},
+      isFiring: false,
+      isAiming: false,
+      yaw: 0,
+      pitch: 0.06,
+      cameraShake: 0,
+      recoilOffset: 0
+    };
+
+    // =========================================================================
+    // 5. YORDAMCHI UI FUNKSIYALAR
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      const txt = document.getElementById('toast-text');
+      if (!el || !txt) return;
+      txt.textContent = msg;
+      el.classList.remove('opacity-0', '-translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', '-translate-y-2');
+      }, 2200);
+    }
+
+    function pushKillfeed(killerName, victimName, killerTeam) {
+      const box = document.getElementById('killfeed-box');
+      if (!box) return;
+      const item = document.createElement('div');
+      const colorCls = killerTeam === 'blue' ? 'border-cyan-400/40 text-cyan-200' : 'border-rose-400/40 text-rose-200';
+      item.className = `px-3 py-1 rounded-full bg-slate-950/90 border ${colorCls} text-[11px] font-semibold shadow-md`;
+      item.innerHTML = `<span class="font-bold">${killerName}</span> ⚡ <span class="text-slate-300">${victimName}</span>`;
+      box.prepend(item);
+      while (box.children.length > 3) box.removeChild(box.lastChild);
+      setTimeout(() => { if (item.parentNode) item.remove(); }, 3000);
+    }
+
+    function spawnDamagePopup(worldPos, text, color = '#fde047', size = 'text-lg') {
+      if (!game.active) return;
+      const projected = worldPos.clone().project(camera);
+      if (projected.z > 1) return;
+      const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+      const layer = document.getElementById('floating-layer');
+      if (!layer) return;
+      const div = document.createElement('div');
+      div.className = `dmg-popup ${size}`;
+      div.style.left = `${x}px`;
+      div.style.top = `${y}px`;
+      div.style.color = color;
+      div.textContent = text;
+      layer.appendChild(div);
+      setTimeout(() => div.remove(), 750);
+    }
+
+    function flashHitmarker() {
+      const wrap = document.getElementById('crosshair-wrap');
+      if (!wrap) return;
+      wrap.classList.add('hit-flash');
+      sound.hit();
+      setTimeout(() => wrap.classList.remove('hit-flash'), 120);
+    }
+
+    function flashDamageVignette() {
+      const vig = document.getElementById('damage-vignette');
+      if (!vig) return;
+      vig.style.opacity = '1';
+      setTimeout(() => { vig.style.opacity = '0'; }, 150);
+    }
+
+    // =========================================================================
+    // 6. 3D ARENA, TO'SIQLAR, PLATFORMALAR VA XAVFSIZ ZONA
+    // =========================================================================
+    function createGridTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#091124';
+      ctx.fillRect(0, 0, 512, 512);
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 2;
+      const step = 64;
+      for (let i = 0; i <= 512; i += step) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 512);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(512, i);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(16, 16, 480, 480);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(14, 14);
+      return tex;
+    }
+
+    function addObstacle(x, z, w, h, d, color = '#1e293b', trimColor = '#38bdf8') {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.45,
+        metalness: 0.55
+      });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.y = h / 2;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+
+      const trimMat = new THREE.MeshBasicMaterial({ color: trimColor });
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.14, d + 0.08), trimMat);
+      trim.position.y = h - 0.08;
+      group.add(trim);
+
+      group.position.set(x, 0, z);
+      arenaGroup.add(group);
+
+      game.obstacles.push({
+        x,
+        z,
+        halfW: w / 2,
+        halfD: d / 2,
+        height: h,
+        _mesh: mesh
+      });
+    }
+
+    function buildArena() {
+      arenaGroup.clear();
+      game.obstacles = [];
+      game.jumpPads = [];
+      game.healPads = [];
+      game.speedPads = [];
+
+      const floorTex = createGridTexture();
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(130, 130),
+        new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.65, metalness: 0.25 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      arenaGroup.add(floor);
+
+      // Tashqi devorlar
+      addObstacle(0, -48, 98, 7, 2.5, '#0f172a', '#22d3ee');
+      addObstacle(0, 48, 98, 7, 2.5, '#0f172a', '#f43f5e');
+      addObstacle(-48, 0, 2.5, 7, 98, '#0f172a', '#22d3ee');
+      addObstacle(48, 0, 2.5, 7, 98, '#0f172a', '#f43f5e');
+
+      // Markaziy va yon to'siqlar
+      addObstacle(0, 0, 6.5, 4.2, 6.5, '#1e293b', '#facc15');
+      addObstacle(-14, -10, 5.5, 4.5, 3.2, '#1e293b', '#22d3ee');
+      addObstacle(14, 10, 5.5, 4.5, 3.2, '#1e293b', '#f43f5e');
+      addObstacle(-15, 13, 4.2, 5.2, 4.2, '#1e293b', '#38bdf8');
+      addObstacle(15, -13, 4.2, 5.2, 4.2, '#1e293b', '#fb7185');
+      addObstacle(0, -22, 8.0, 3.6, 2.6, '#1e293b', '#22d3ee');
+      addObstacle(0, 22, 8.0, 3.6, 2.6, '#1e293b', '#f43f5e');
+      addObstacle(-26, 0, 3.0, 4.8, 7.5, '#1e293b', '#38bdf8');
+      addObstacle(26, 0, 3.0, 4.8, 7.5, '#1e293b', '#fb7185');
+
+      // Sakrash platformalari (Jump Pads)
+      [[-8, 0], [8, 0]].forEach(([jx, jz]) => {
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.1, 2.4, 0.45, 24),
+          new THREE.MeshStandardMaterial({ color: '#0284c7', emissive: '#0ea5e9', emissiveIntensity: 0.65, roughness: 0.3 })
+        );
+        pad.position.set(jx, 0.22, jz);
+        arenaGroup.add(pad);
+        game.jumpPads.push({ x: jx, z: jz, radius: 2.3, mesh: pad });
+      });
+
+      // Jon tiklovchi platformalar (Heal Pads)
+      [[-24, -24], [24, 24]].forEach(([hx, hz]) => {
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.2, 2.4, 0.3, 24),
+          new THREE.MeshStandardMaterial({ color: '#059669', emissive: '#10b981', emissiveIntensity: 0.55, roughness: 0.35 })
+        );
+        pad.position.set(hx, 0.15, hz);
+        arenaGroup.add(pad);
+        game.healPads.push({ x: hx, z: hz, radius: 2.4, mesh: pad });
+      });
+
+      // Tezlik platformalari (3 soniya tezlikni oshiradi va yashil rangga kiradi)
+      [[-10, -24], [10, 24], [0, -11], [0, 11]].forEach(([sx, sz]) => {
+        const mat = new THREE.MeshStandardMaterial({
+          color: '#94a3b8',
+          emissive: '#334155',
+          emissiveIntensity: 0.35,
+          roughness: 0.35,
+          metalness: 0.4
+        });
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.32, 24), mat);
+        pad.position.set(sx, 0.16, sz);
+        pad.receiveShadow = true;
+        arenaGroup.add(pad);
+
+        game.speedPads.push({
+          x: sx,
+          z: sz,
+          radius: 2.25,
+          mesh: pad,
+          activeTimer: 0
+        });
+      });
+
+      // PUBG uslubidagi qisqaruvchi xavfsiz zona halqasi
+      if (game.zoneMesh) scene.remove(game.zoneMesh);
+      const zoneGeo = new THREE.RingGeometry(0.985, 1.0, 72);
+      zoneGeo.rotateX(-Math.PI / 2);
+      const zoneMat = new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72
+      });
+      game.zoneMesh = new THREE.Mesh(zoneGeo, zoneMat);
+      game.zoneMesh.position.y = 0.25;
+      game.zoneMesh.scale.setScalar(game.zoneRadius);
+      scene.add(game.zoneMesh);
+    }
+
+    function setSpeedPadActive(sp, duration = 3.0) {
+      sp.activeTimer = Math.max(sp.activeTimer, duration);
+      sp.mesh.material.color.set('#22c55e');
+      sp.mesh.material.emissive.set('#22c55e');
+      sp.mesh.material.emissiveIntensity = 0.95;
+    }
+
+    function resetSpeedPadVisual(sp) {
+      sp.activeTimer = 0;
+      sp.mesh.material.color.set('#94a3b8');
+      sp.mesh.material.emissive.set('#334155');
+      sp.mesh.material.emissiveIntensity = 0.35;
+    }
+
+    // =========================================================================
+    // 7. ENERGIYA YADROLARI VA PUBG LOOT / GRANATALAR
+    // =========================================================================
+    function spawnCore(x, z, value = 1) {
+      const group = new THREE.Group();
+      const coreMesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.55, 0),
+        new THREE.MeshStandardMaterial({
+          color: '#fbbf24',
+          emissive: '#f59e0b',
+          emissiveIntensity: 0.9,
+          metalness: 0.4,
+          roughness: 0.2
+        })
+      );
+      coreMesh.position.y = 1.05;
+      coreMesh.castShadow = true;
+      group.add(coreMesh);
+      group.position.set(x, 0, z);
+      dynamicGroup.add(group);
+
+      game.cores.push({
+        x,
+        z,
+        value,
+        bobPhase: Math.random() * Math.PI * 2,
+        mesh: group,
+        coreMesh
+      });
+    }
+
+    function seedInitialCores() {
+      game.cores.forEach(c => dynamicGroup.remove(c.mesh));
+      game.cores = [];
+      const coords = [
+        [0, 0], [-9, -9], [9, 9], [-9, 9], [9, -9],
+        [-18, 0], [18, 0], [0, -18], [0, 18]
+      ];
+      coords.forEach(([x, z]) => spawnCore(x, z, 1));
+    }
+
+    function spawnLoot(kind = null, customPos = null) {
+      const kinds = ['medkit', 'armor', 'boost', 'supply'];
+      const chosen = kind || kinds[Math.floor(Math.random() * kinds.length)];
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 4 + Math.random() * 26;
+      const x = customPos ? customPos.x : Math.cos(angle) * dist;
+      const z = customPos ? customPos.z : Math.sin(angle) * dist;
+
+      const colorMap = {
+        medkit: '#22c55e',
+        armor: '#38bdf8',
+        boost: '#a855f7',
+        supply: '#f97316',
+        airdrop: '#ef4444'
+      };
+      const col = colorMap[chosen] || '#22c55e';
+
+      const group = new THREE.Group();
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(chosen === 'airdrop' ? 1.5 : 0.95, chosen === 'airdrop' ? 1.3 : 0.75, chosen === 'airdrop' ? 1.5 : 0.95),
+        new THREE.MeshStandardMaterial({
+          color: col,
+          emissive: col,
+          emissiveIntensity: 0.45,
+          roughness: 0.35
+        })
+      );
+      box.position.y = 0.65;
+      box.castShadow = true;
+      group.add(box);
+
+      if (chosen === 'airdrop') {
+        const beacon = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.12, 0.12, 22, 12),
+          new THREE.MeshBasicMaterial({ color: '#f43f5e', transparent: true, opacity: 0.35 })
+        );
+        beacon.position.y = 11;
+        group.add(beacon);
+      }
+
+      group.position.set(x, 0, z);
+      dynamicGroup.add(group);
+
+      game.loots.push({
+        kind: chosen,
+        x,
+        z,
+        radius: chosen === 'airdrop' ? 2.1 : 1.55,
+        mesh: group
+      });
+    }
+
+    function seedPubgLoots() {
+      game.loots.forEach(l => dynamicGroup.remove(l.mesh));
+      game.loots = [];
+      for (let i = 0; i < 6; i++) spawnLoot();
+      spawnLoot('airdrop', { x: 0, z: 6 });
+    }
+
+    function throwGrenade() {
+      if (!game.active || game.matchOver || !game.player || !game.player.alive) return;
+      const p = game.player;
+      if ((p.grenades || 0) <= 0) {
+        showToast('Granata qolmadi!');
+        return;
+      }
+      p.grenades -= 1;
+      updateBottomHud();
+
+      const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(game.pitch, game.yaw, 0, 'YXZ')).normalize();
+      const startPos = new THREE.Vector3(p.x, p.y + 1.45, p.z).addScaledVector(dir, 1.1);
+
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 12, 12),
+        new THREE.MeshStandardMaterial({ color: '#fb7185', emissive: '#e11d48', emissiveIntensity: 0.7 })
+      );
+      mesh.position.copy(startPos);
+      dynamicGroup.add(mesh);
+
+      game.grenades.push({
+        owner: p,
+        pos: startPos,
+        vel: dir.multiplyScalar(22).add(new THREE.Vector3(0, 5.5, 0)),
+        fuse: 1.5,
+        mesh
+      });
+      showToast('💣 Granata uloqtirildi!');
+    }
+
+    // =========================================================================
+    // 8. 3D QUROL, PERSONAJ (YUZ + KIYIM + BIZ QORA / DUSHMAN OQ) VA EFFEKTLAR
+    // =========================================================================
+    function getWeaponAndSkin(weaponId, skinId) {
+      const wDef = WEAPONS.find(w => w.id === weaponId) || WEAPONS[0];
+      const sDef = WEAPON_SKINS.find(s => s.id === skinId) || WEAPON_SKINS[0];
+      return { wDef, sDef };
+    }
+
+    function buildWeaponMesh(weaponId, skinId, scale = 1.0) {
+      const { wDef, sDef } = getWeaponAndSkin(weaponId, skinId);
+      const group = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: sDef.id === 'standard' ? wDef.bodyColor : sDef.color,
+        roughness: 0.32,
+        metalness: 0.68,
+        emissive: sDef.glow,
+        emissiveIntensity: sDef.id === 'standard' ? 0.08 : 0.25
+      });
+
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: sDef.glow,
+        emissive: sDef.glow,
+        emissiveIntensity: 0.65,
+        roughness: 0.2
+      });
+
+      const len = weaponId === 'sniper' ? 1.25 : weaponId === 'scatter' ? 0.88 : 0.96;
+      const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, len), bodyMat);
+      receiver.castShadow = true;
+      group.add(receiver);
+
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.036, 0.042, len * 0.65, 12),
+        accentMat
+      );
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0.03, -len * 0.55);
+      group.add(barrel);
+
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.32), bodyMat);
+      stock.position.set(0, -0.02, len * 0.52);
+      group.add(stock);
+
+      const scope = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.08, weaponId === 'sniper' ? 0.42 : 0.22),
+        accentMat
+      );
+      scope.position.set(0, 0.13, -0.04);
+      group.add(scope);
+
+      group.scale.setScalar(scale);
+      return group;
+    }
+
+    function buildFighterMesh(fighter) {
+      const group = new THREE.Group();
+      const isBlue = fighter.team === 'blue';
+
+      let cDef = CHARACTERS.find(c => c.id === fighter.charId) || CHARACTERS[0];
+      let oDef = OUTFITS.find(o => o.id === fighter.outfitId) || OUTFITS[0];
+
+      // Bizning jamoa (blue) -> QORA, Dushman jamoa (red) -> OQ
+      const bodyHex = isBlue
+        ? (oDef.primaryHex && oDef.primaryHex !== '#f59e0b' ? '#090d16' : '#0b0f19')
+        : '#f8fafc';
+      const trimHex = isBlue ? '#22d3ee' : '#f43f5e';
+      const skinTone = isBlue ? '#1e293b' : '#e2e8f0';
+
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: bodyHex,
+        roughness: isBlue ? 0.35 : 0.42,
+        metalness: isBlue ? 0.55 : 0.2
+      });
+
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: oDef.id !== 'default' ? oDef.accentHex : trimHex,
+        emissive: oDef.id !== 'default' ? oDef.accentHex : trimHex,
+        emissiveIntensity: 0.38,
+        roughness: 0.3
+      });
+
+      const skinMat = new THREE.MeshStandardMaterial({
+        color: skinTone,
+        roughness: 0.5
+      });
+
+      // Tana
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.05, 0.48), armorMat);
+      torso.position.y = 1.25;
+      torso.castShadow = true;
+      torso.receiveShadow = true;
+      group.add(torso);
+
+      // Kiyim ko'krak / belbog' bezagi
+      const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.52), trimMat);
+      chestPlate.position.y = 1.48;
+      group.add(chestPlate);
+
+      // Bosh va aniq ko'rinadigan yuz (+Z old tomon)
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.56, 0.56), skinMat);
+      head.position.y = 2.08;
+      head.castShadow = true;
+      group.add(head);
+
+      const helmetTop = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.22, 0.62), armorMat);
+      helmetTop.position.y = 2.34;
+      group.add(helmetTop);
+
+      // Ko'zlar va qorachiqlar (yuz yaqqol ko'rinadi)
+      const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: isBlue ? '#0284c7' : '#dc2626' });
+
+      [-0.14, 0.14].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 0.06), eyeWhiteMat);
+        eye.position.set(ex, 2.08, 0.29);
+        group.add(eye);
+
+        const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), pupilMat);
+        pupil.position.set(ex, 2.08, 0.31);
+        group.add(pupil);
+      });
+
+      // Kiyim dubulg'a bezaklari
+      if (oDef.helmetStyle === 'crest') {
+        const crest = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.66), trimMat);
+        crest.position.set(0, 2.52, 0.02);
+        group.add(crest);
+      } else if (oDef.helmetStyle === 'crown') {
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.66), trimMat);
+        crown.position.set(0, 2.45, 0);
+        group.add(crown);
+      }
+
+      // Qo'llar va oyoqlar
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.85, 0.26), armorMat);
+      leftArm.position.set(-0.58, 1.25, 0.06);
+      leftArm.castShadow = true;
+      group.add(leftArm);
+
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.85, 0.26), armorMat);
+      rightArm.position.set(0.58, 1.25, 0.14);
+      rightArm.castShadow = true;
+      group.add(rightArm);
+
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.78, 0.32), armorMat);
+      leftLeg.position.set(-0.22, 0.39, 0);
+      leftLeg.castShadow = true;
+      group.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.78, 0.32), armorMat);
+      rightLeg.position.set(0.22, 0.39, 0);
+      rightLeg.castShadow = true;
+      group.add(rightLeg);
+
+      // Jamoa farqlovchi halqa (Bizning jamoa qora/ko'k, Dushman oq/qizil)
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.34, 0.05, 10, 24),
+        new THREE.MeshBasicMaterial({ color: isBlue ? '#111827' : '#ffffff' })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 2.75;
+      group.add(ring);
+
+      const ringOutline = new THREE.Mesh(
+        new THREE.TorusGeometry(0.41, 0.025, 8, 24),
+        new THREE.MeshBasicMaterial({ color: isBlue ? '#22d3ee' : '#f43f5e' })
+      );
+      ringOutline.rotation.x = Math.PI / 2;
+      ringOutline.position.y = 2.75;
+      group.add(ringOutline);
+
+      // Qo'lda ko'rinadigan 3D qurol
+      const gun = buildWeaponMesh(fighter.weaponId, fighter.skinId, 0.78);
+      gun.position.set(0.52, 1.26, 0.45);
+      group.add(gun);
+
+      group.position.set(fighter.x, fighter.y, fighter.z);
+      return {
+        group,
+        leftLeg,
+        rightLeg,
+        leftArm,
+        rightArm,
+        gun
+      };
+    }
+
+    function syncFirstPersonWeaponModel() {
+      if (game.viewWeaponGroup) {
+        camera.remove(game.viewWeaponGroup);
+        game.viewWeaponGroup = null;
+      }
+      if (!game.player) return;
+      const gun = buildWeaponMesh(profile.selectedWeaponId, profile.selectedSkinId, 0.42);
+      gun.position.set(0.34, -0.28, -0.58);
+      camera.add(gun);
+      game.viewWeaponGroup = gun;
+    }
+
+    function rebuildPlayerVisuals() {
+      if (!game.player) return;
+      const p = game.player;
+      const cDef = CHARACTERS.find(c => c.id === profile.selectedCharId) || CHARACTERS[0];
+      p.charId = profile.selectedCharId;
+      p.outfitId = profile.selectedOutfitId;
+      p.weaponId = profile.selectedWeaponId;
+      p.skinId = profile.selectedSkinId;
+      p.maxHp = cDef.maxHp;
+      p.hp = Math.min(p.maxHp, p.hp || p.maxHp);
+      p.baseSpeed = cDef.speed;
+
+      if (p.visuals && p.visuals.group) {
+        dynamicGroup.remove(p.visuals.group);
+      }
+      p.visuals = buildFighterMesh(p);
+      p.visuals.group.visible = false;
+      dynamicGroup.add(p.visuals.group);
+      syncFirstPersonWeaponModel();
+      updateBottomHud();
+    }
+
+    function spawnDeathEffect(pos, colorHex = '#fbbf24') {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.2, 0.75, 28),
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, pos.y + 0.3, pos.z);
+      dynamicGroup.add(ring);
+
+      const sparks = [];
+      for (let i = 0; i < 12; i++) {
+        const sp = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.18, 0.18),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? colorHex : '#ffffff' })
+        );
+        sp.position.set(pos.x, pos.y + 1.2, pos.z);
+        const a = (i / 12) * Math.PI * 2;
+        const spd = 4 + Math.random() * 6;
+        dynamicGroup.add(sp);
+        sparks.push({
+          mesh: sp,
+          vx: Math.cos(a) * spd,
+          vy: 3 + Math.random() * 5,
+          vz: Math.sin(a) * spd
+        });
+      }
+
+      game.effects.push({
+        type: 'death',
+        ring,
+        sparks,
+        age: 0,
+        maxAge: 0.65
+      });
+    }
+
+    function spawnTracer(startPos, endPos, colorHex = '#22d3ee') {
+      const dist = startPos.distanceTo(endPos);
+      if (dist < 0.05) return;
+      const geo = new THREE.CylinderGeometry(0.032, 0.032, dist, 6);
+      geo.rotateX(Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.9
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(startPos).lerp(endPos, 0.5);
+      mesh.lookAt(endPos);
+      dynamicGroup.add(mesh);
+
+      game.tracers.push({ mesh, mat, age: 0, maxAge: 0.11 });
+    }
+
+    // =========================================================================
+    // 9. JANGCHILAR (PLAYER + 3 JAMOADOSH + 4 DUSHMAN) VA 2s RESPAWN
+    // =========================================================================
+    function initFighters() {
+      game.fighters.forEach(f => {
+        if (f.visuals && f.visuals.group) dynamicGroup.remove(f.visuals.group);
+      });
+      game.fighters = [];
+
+      const cDef = CHARACTERS.find(c => c.id === profile.selectedCharId) || CHARACTERS[0];
+      const player = {
+        id: 'player',
+        name: 'Siz',
+        team: 'blue',
+        isPlayer: true,
+        charId: profile.selectedCharId,
+        outfitId: profile.selectedOutfitId,
+        weaponId: profile.selectedWeaponId,
+        skinId: profile.selectedSkinId,
+        x: -24,
+        y: 0,
+        z: 24,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        yaw: -Math.PI / 4,
+        grounded: true,
+        hp: cDef.maxHp,
+        maxHp: cDef.maxHp,
+        armor: 25,
+        grenades: 2,
+        speedBoostTimer: 0,
+        dashTimer: 0,
+        dashCooldown: 0,
+        fireCooldown: 0,
+        carriedCores: 0,
+        alive: true,
+        respawnTimer: 0,
+        aiTimer: 0,
+        aiMoveDir: { x: 0, z: 0 },
+        visuals: null
+      };
+      player.visuals = buildFighterMesh(player);
+      player.visuals.group.visible = false;
+      dynamicGroup.add(player.visuals.group);
+      game.player = player;
+      game.fighters.push(player);
+
+      const allySpawns = [
+        [-28, 18],
+        [-18, 28],
+        [-22, 12]
+      ];
+      allySpawns.forEach(([ax, az], idx) => {
+        const bot = {
+          id: `ally_${idx}`,
+          name: `Qora Bot ${idx + 1}`,
+          team: 'blue',
+          isPlayer: false,
+          charId: CHARACTERS[idx % CHARACTERS.length].id,
+          outfitId: OUTFITS[(idx + 1) % OUTFITS.length].id,
+          weaponId: WEAPONS[idx % WEAPONS.length].id,
+          skinId: WEAPON_SKINS[(idx + 1) % WEAPON_SKINS.length].id,
+          x: ax,
+          y: 0,
+          z: az,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          yaw: 0,
+          grounded: true,
+          hp: 110,
+          maxHp: 110,
+          armor: 20,
+          grenades: 1,
+          speedBoostTimer: 0,
+          dashTimer: 0,
+          dashCooldown: 0,
+          fireCooldown: 0.4 + idx * 0.2,
+          carriedCores: 0,
+          alive: true,
+          respawnTimer: 0,
+          aiTimer: 0.2 * idx,
+          aiMoveDir: { x: 0, z: 0 },
+          visuals: null
+        };
+        bot.visuals = buildFighterMesh(bot);
+        dynamicGroup.add(bot.visuals.group);
+        game.fighters.push(bot);
+      });
+
+      const enemySpawns = [
+        [24, -24],
+        [28, -16],
+        [16, -28],
+        [20, -14]
+      ];
+      enemySpawns.forEach(([ex, ez], idx) => {
+        const bot = {
+          id: `enemy_${idx}`,
+          name: `Oq Raqib ${idx + 1}`,
+          team: 'red',
+          isPlayer: false,
+          charId: CHARACTERS[(idx + 1) % CHARACTERS.length].id,
+          outfitId: OUTFITS[idx % OUTFITS.length].id,
+          weaponId: WEAPONS[(idx + 1) % WEAPONS.length].id,
+          skinId: WEAPON_SKINS[idx % WEAPON_SKINS.length].id,
+          x: ex,
+          y: 0,
+          z: ez,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          yaw: Math.PI,
+          grounded: true,
+          hp: 110,
+          maxHp: 110,
+          armor: 20,
+          grenades: 1,
+          speedBoostTimer: 0,
+          dashTimer: 0,
+          dashCooldown: 0,
+          fireCooldown: 0.5 + idx * 0.25,
+          carriedCores: 0,
+          alive: true,
+          respawnTimer: 0,
+          aiTimer: 0.15 * idx,
+          aiMoveDir: { x: 0, z: 0 },
+          visuals: null
+        };
+        bot.visuals = buildFighterMesh(bot);
+        dynamicGroup.add(bot.visuals.group);
+        game.fighters.push(bot);
+      });
+
+      syncFirstPersonWeaponModel();
+      updateBottomHud();
+    }
+
+    function respawnFighter(f) {
+      const isBlue = f.team === 'blue';
+      const sx = isBlue ? (-26 + (Math.random() - 0.5) * 8) : (26 + (Math.random() - 0.5) * 8);
+      const sz = isBlue ? (26 + (Math.random() - 0.5) * 8) : (-26 + (Math.random() - 0.5) * 8);
+
+      if (f.isPlayer) {
+        const cDef = CHARACTERS.find(c => c.id === profile.selectedCharId) || CHARACTERS[0];
+        f.charId = profile.selectedCharId;
+        f.outfitId = profile.selectedOutfitId;
+        f.weaponId = profile.selectedWeaponId;
+        f.skinId = profile.selectedSkinId;
+        f.maxHp = cDef.maxHp;
+      }
+
+      f.x = sx;
+      f.y = 0;
+      f.z = sz;
+      f.vx = 0;
+      f.vy = 0;
+      f.vz = 0;
+      f.hp = f.maxHp;
+      f.armor = 25;
+      f.grenades = Math.max(f.grenades || 0, 1);
+      f.carriedCores = 0;
+      f.speedBoostTimer = 0;
+      f.dashTimer = 0;
+      f.alive = true;
+      f.respawnTimer = 0;
+
+      if (f.visuals && f.visuals.group) {
+        dynamicGroup.remove(f.visuals.group);
+      }
+      f.visuals = buildFighterMesh(f);
+      f.visuals.group.visible = !f.isPlayer;
+      dynamicGroup.add(f.visuals.group);
+
+      if (f.isPlayer) {
+        game.yaw = -Math.PI / 4;
+        game.pitch = 0.06;
+        syncFirstPersonWeaponModel();
+        document.getElementById('respawn-overlay').classList.add('hidden');
+        showToast('⚡ Siz qayta tirildingiz!');
+        updateBottomHud();
+      }
+    }
+
+    function addTeamScore(team, pts) {
+      if (game.matchOver) return;
+      if (team === 'blue') game.blueScore += pts;
+      else game.redScore += pts;
+
+      document.getElementById('hud-blue-score').textContent = game.blueScore;
+      document.getElementById('hud-red-score').textContent = game.redScore;
+
+      if (game.blueScore >= game.targetScore || game.redScore >= game.targetScore) {
+        finishMatch();
+      }
+    }
+
+    function applyDamage(victim, amount, attacker) {
+      if (!victim || !victim.alive || game.matchOver) return;
+
+      let dmg = amount;
+      if ((victim.armor || 0) > 0) {
+        const absorbed = Math.min(victim.armor, Math.ceil(dmg * 0.45));
+        victim.armor -= absorbed;
+        dmg = Math.max(1, dmg - absorbed);
+      }
+
+      victim.hp -= dmg;
+
+      if (attacker && attacker.isPlayer) {
+        flashHitmarker();
+        spawnDamagePopup(
+          new THREE.Vector3(victim.x, victim.y + 2.3, victim.z),
+          `-${Math.round(amount)}`,
+          victim.hp <= 0 ? '#facc15' : '#ffffff',
+          victim.hp <= 0 ? 'text-xl' : 'text-base'
+        );
+      }
+
+      if (victim.isPlayer) {
+        flashDamageVignette();
+        game.cameraShake = Math.min(0.45, game.cameraShake + 0.14);
+        updateBottomHud();
+      }
+
+      if (victim.hp <= 0) {
+        victim.hp = 0;
+        victim.alive = false;
+        victim.respawnTimer = 2.0;
+
+        spawnDeathEffect(
+          new THREE.Vector3(victim.x, victim.y, victim.z),
+          victim.team === 'blue' ? '#22d3ee' : '#f43f5e'
+        );
+
+        const droppedCount = Math.max(1, victim.carriedCores || 0);
+        for (let i = 0; i < droppedCount; i++) {
+          spawnCore(
+            victim.x + (Math.random() - 0.5) * 1.8,
+            victim.z + (Math.random() - 0.5) * 1.8,
+            1
+          );
+        }
+        victim.carriedCores = 0;
+
+        if (victim.visuals && victim.visuals.group) {
+          victim.visuals.group.visible = false;
+        }
+
+        const killerTeam = attacker ? attacker.team : (victim.team === 'blue' ? 'red' : 'blue');
+        const killerName = attacker ? attacker.name : 'Zona';
+        addTeamScore(killerTeam, 1);
+        pushKillfeed(killerName, victim.name, killerTeam);
+
+        if (attacker && attacker.isPlayer && !victim.isPlayer) {
+          profile.coins += 25;
+          saveProfileToStorage();
+          game.playerKills += 1;
+          document.getElementById('hud-player-kills').textContent = game.playerKills;
+          document.getElementById('hud-coins').textContent = profile.coins;
+          showToast(`⚡ ${victim.name} yo‘q qilindi! +25 🪙`);
+        }
+
+        if (victim.isPlayer) {
+          game.isFiring = false;
+          game.isAiming = false;
+          document.getElementById('scope-vignette').style.opacity = '0';
+          document.getElementById('crosshair-wrap').classList.remove('aiming');
+          document.getElementById('respawn-overlay').classList.remove('hidden');
+          document.getElementById('respawn-timer-num').textContent = '2.0s';
+        }
+      }
+    }
+
+    // =========================================================================
+    // 10. TO'QNASHUV VA OTISH (RAYCAST + O'Q TRAEKTORIYASI)
+    // =========================================================================
+    function resolveHorizontalCollisions(f) {
+      const r = 0.58;
+      for (const ob of game.obstacles) {
+        const closestX = Math.max(ob.x - ob.halfW, Math.min(f.x, ob.x + ob.halfW));
+        const closestZ = Math.max(ob.z - ob.halfD, Math.min(f.z, ob.z + ob.halfD));
+        const dx = f.x - closestX;
+        const dz = f.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < r * r) {
+          const dist = Math.sqrt(distSq) || 0.001;
+          const overlap = r - dist;
+          f.x += (dx / dist) * overlap;
+          f.z += (dz / dist) * overlap;
+        }
+      }
+
+      const maxBound = 46.2;
+      f.x = Math.max(-maxBound, Math.min(maxBound, f.x));
+      f.z = Math.max(-maxBound, Math.min(maxBound, f.z));
+    }
+
+    function getAimTargetPointFromCamera() {
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const targets = game.obstacles.map(o => o._mesh).filter(Boolean);
+      const hits = raycaster.intersectObjects(targets, false);
+      if (hits.length > 0 && hits[0].distance < 130) {
+        return hits[0].point;
+      }
+      return raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, 110);
+    }
+
+    function fireWeapon(shooter) {
+      if (!shooter || !shooter.alive || game.matchOver) return;
+      const { wDef, sDef } = getWeaponAndSkin(shooter.weaponId, shooter.skinId);
+      shooter.fireCooldown = wDef.fireRate;
+
+      const spread = shooter.isPlayer
+        ? (game.isAiming ? wDef.spreadAim : wDef.spreadHip)
+        : 0.055;
+
+      let origin;
+      let baseDir;
+
+      if (shooter.isPlayer) {
+        const aimPt = getAimTargetPointFromCamera();
+        origin = new THREE.Vector3(shooter.x, shooter.y + 1.55, shooter.z);
+        const forward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(game.pitch, game.yaw, 0, 'YXZ')).normalize();
+        origin.addScaledVector(forward, 0.7);
+        baseDir = aimPt.sub(origin).normalize();
+        sound.shoot(shooter.weaponId);
+        game.recoilOffset = Math.min(0.14, game.recoilOffset + (shooter.weaponId === 'sniper' ? 0.12 : 0.045));
+        game.cameraShake = Math.min(0.3, game.cameraShake + (shooter.weaponId === 'sniper' ? 0.09 : 0.03));
+      } else {
+        origin = new THREE.Vector3(shooter.x, shooter.y + 1.5, shooter.z);
+        baseDir = new THREE.Vector3(Math.sin(shooter.yaw), 0, Math.cos(shooter.yaw)).normalize();
+        const targetEnemy = game.fighters.find(other => other.alive && other.team !== shooter.team && other.position !== undefined);
+        if (targetEnemy) {
+          const tPos = new THREE.Vector3(targetEnemy.x, targetEnemy.y + 1.45, targetEnemy.z);
+          baseDir = tPos.sub(origin).normalize();
+        }
+      }
+
+      for (let i = 0; i < wDef.pellets; i++) {
+        const dir = baseDir.clone();
+        dir.x += (Math.random() - 0.5) * spread * 2;
+        dir.y += (Math.random() - 0.5) * spread * 1.4;
+        dir.z += (Math.random() - 0.5) * spread * 2;
+        dir.normalize();
+
+        const bMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 8, 8),
+          new THREE.MeshBasicMaterial({ color: sDef.glow })
+        );
+        bMesh.position.copy(origin);
+        dynamicGroup.add(bMesh);
+
+        game.projectiles.push({
+          owner: shooter,
+          pos: origin.clone(),
+          vel: dir.multiplyScalar(wDef.bulletSpeed),
+          damage: wDef.damage,
+          skinGlow: sDef.glow,
+          life: 1.35,
+          mesh: bMesh
+        });
+      }
+    }
+
+    function updateProjectiles(dt) {
+      for (let i = game.projectiles.length - 1; i >= 0; i--) {
+        const pr = game.projectiles[i];
+        pr.life -= dt;
+        const prevPos = pr.pos.clone();
+        const nextPos = pr.pos.clone().addScaledVector(pr.vel, dt);
+
+        let hitSomething = false;
+
+        for (const ob of game.obstacles) {
+          if (
+            nextPos.x >= ob.x - ob.halfW &&
+            nextPos.x <= ob.x + ob.halfW &&
+            nextPos.z >= ob.z - ob.halfD &&
+            nextPos.z <= ob.z + ob.halfD &&
+            nextPos.y <= ob.height
+          ) {
+            hitSomething = true;
+            break;
+          }
+        }
+
+        if (!hitSomething) {
+          for (const f of game.fighters) {
+            if (!f.alive || f === pr.owner || f.team === pr.owner.team) continue;
+            const hitCenter = new THREE.Vector3(f.x, f.y + 1.35, f.z);
+            const seg = nextPos.clone().sub(prevPos);
+            const segLenSq = seg.lengthSq() || 0.0001;
+            const t = Math.max(0, Math.min(1, hitCenter.clone().sub(prevPos).dot(seg) / segLenSq));
+            const closest = prevPos.clone().addScaledVector(seg, t);
+            const dx = closest.x - f.x;
+            const dz = closest.z - f.z;
+            const horizDist = Math.hypot(dx, dz);
+            const vertOk = closest.y >= f.y - 0.1 && closest.y <= f.y + 2.65;
+
+            if (horizDist <= 0.85 && vertOk) {
+              applyDamage(f, pr.damage, pr.owner);
+              hitSomething = true;
+              break;
+            }
+          }
+        }
+
+        spawnTracer(prevPos, hitSomething ? prevPos.clone().lerp(nextPos, 0.75) : nextPos, pr.skinGlow);
+        pr.pos.copy(nextPos);
+        pr.mesh.position.copy(nextPos);
+
+        if (hitSomething || pr.life <= 0 || Math.abs(nextPos.x) > 55 || Math.abs(nextPos.z) > 55 || nextPos.y < 0) {
+          dynamicGroup.remove(pr.mesh);
+          game.projectiles.splice(i, 1);
+        }
+      }
+
+      for (let i = game.tracers.length - 1; i >= 0; i--) {
+        const tr = game.tracers[i];
+        tr.age += dt;
+        tr.mat.opacity = Math.max(0, 1 - tr.age / tr.maxAge);
+        if (tr.age >= tr.maxAge) {
+          dynamicGroup.remove(tr.mesh);
+          tr.mesh.geometry.dispose();
+          tr.mat.dispose();
+          game.tracers.splice(i, 1);
+        }
+      }
+    }
+
+    function updateGrenades(dt) {
+      for (let i = game.grenades.length - 1; i >= 0; i--) {
+        const g = game.grenades[i];
+        g.fuse -= dt;
+        g.vel.y -= 22 * dt;
+        g.pos.addScaledVector(g.vel, dt);
+
+        if (g.pos.y < 0.26) {
+          g.pos.y = 0.26;
+          g.vel.y = Math.abs(g.vel.y) * 0.45;
+          g.vel.x *= 0.72;
+          g.vel.z *= 0.72;
+        }
+        g.mesh.position.copy(g.pos);
+
+        if (g.fuse <= 0) {
+          sound.explosion();
+          spawnDeathEffect(g.pos, '#fb7185');
+          if (game.player) {
+            const dCam = Math.hypot(game.player.x - g.pos.x, game.player.z - g.pos.z);
+            if (dCam < 14) game.cameraShake = Math.min(0.55, game.cameraShake + 0.35);
+          }
+
+          game.fighters.forEach(f => {
+            if (!f.alive || (g.owner && f.team === g.owner.team && !f.isPlayer)) return;
+            const dist = Math.hypot(f.x - g.pos.x, f.z - g.pos.z);
+            if (dist < 7.5) {
+              const dmg = Math.round((1 - dist / 7.5) * 85);
+              applyDamage(f, Math.max(15, dmg), g.owner);
+            }
+          });
+
+          dynamicGroup.remove(g.mesh);
+          game.grenades.splice(i, 1);
+        }
+      }
+    }
+
+    function updateEffects(dt) {
+      for (let i = game.effects.length - 1; i >= 0; i--) {
+        const ef = game.effects[i];
+        ef.age += dt;
+        const p = ef.age / ef.maxAge;
+        ef.ring.scale.setScalar(1 + p * 7);
+        ef.ring.material.opacity = Math.max(0, 0.9 * (1 - p));
+
+        ef.sparks.forEach(sp => {
+          sp.vy -= 14 * dt;
+          sp.mesh.position.x += sp.vx * dt;
+          sp.mesh.position.y = Math.max(0.1, sp.mesh.position.y + sp.vy * dt);
+          sp.mesh.position.z += sp.vz * dt;
+          sp.mesh.rotation.x += 7 * dt;
+          sp.mesh.rotation.y += 7 * dt;
+        });
+
+        if (ef.age >= ef.maxAge) {
+          dynamicGroup.remove(ef.ring);
+          ef.sparks.forEach(sp => dynamicGroup.remove(sp.mesh));
+          game.effects.splice(i, 1);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 11. O'YINCHI, AI BOTLAR, YADROLAR VA LOOT YANGILANISHI
+    // =========================================================================
+    function triggerDash(f) {
+      if (!f.alive || f.dashCooldown > 0) return;
+      f.dashTimer = 0.22;
+      f.dashCooldown = 1.6;
+      const forwardX = -Math.sin(f.yaw);
+      const forwardZ = -Math.cos(f.yaw);
+      f.vx = forwardX * 22;
+      f.vz = forwardZ * 22;
+      if (f.isPlayer) showToast('💨 Tezkor Dash!');
+    }
+
+    function updatePlayer(dt) {
+      const p = game.player;
+      if (!p || game.matchOver) return;
+
+      if (!p.alive) {
+        p.respawnTimer = Math.max(0, p.respawnTimer - dt);
+        document.getElementById('respawn-timer-num').textContent = `${p.respawnTimer.toFixed(1)}s`;
+        if (p.respawnTimer <= 0) respawnFighter(p);
+        return;
+      }
+
+      if (p.speedBoostTimer > 0) p.speedBoostTimer = Math.max(0, p.speedBoostTimer - dt);
+      if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt);
+      if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+      if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+
+      const dashLabel = document.getElementById('hud-dash-status');
+      if (dashLabel) {
+        dashLabel.textContent = p.dashCooldown > 0 ? `${p.dashCooldown.toFixed(1)}s` : 'TAYYOR';
+      }
+
+      // Klaviatura bilan kamerani burish (qulaylik uchun)
+      if (game.keys['ArrowLeft']) game.yaw += 2.2 * dt;
+      if (game.keys['ArrowRight']) game.yaw -= 2.2 * dt;
+      if (game.keys['ArrowUp']) game.pitch = Math.min(1.2, game.pitch + 1.5 * dt);
+      if (game.keys['ArrowDown']) game.pitch = Math.max(-1.1, game.pitch - 1.5 * dt);
+
+      let moveF = 0;
+      let moveR = 0;
+      if (game.keys['KeyW']) moveF += 1;
+      if (game.keys['KeyS']) moveF -= 1;
+      if (game.keys['KeyD']) moveR += 1;
+      if (game.keys['KeyA']) moveR -= 1;
+
+      const forwardX = -Math.sin(game.yaw);
+      const forwardZ = -Math.cos(game.yaw);
+      const rightX = Math.cos(game.yaw);
+      const rightZ = -Math.sin(game.yaw);
+
+      let dirX = forwardX * moveF + rightX * moveR;
+      let dirZ = forwardZ * moveF + rightZ * moveR;
+      const len = Math.hypot(dirX, dirZ);
+      if (len > 0.001) {
+        dirX /= len;
+        dirZ /= len;
+      }
+
+      const cDef = CHARACTERS.find(c => c.id === p.charId) || CHARACTERS[0];
+      let currentSpeed = cDef.speed;
+      if (p.speedBoostTimer > 0) currentSpeed *= 1.65;
+      if (game.isAiming) currentSpeed *= 0.68;
+
+      if (p.dashTimer <= 0) {
+        const targetVx = dirX * currentSpeed;
+        const targetVz = dirZ * currentSpeed;
+        p.vx += (targetVx - p.vx) * Math.min(1, 14 * dt);
+        p.vz += (targetVz - p.vz) * Math.min(1, 14 * dt);
+      }
+
+      if (game.keys['Space'] && p.grounded) {
+        p.vy = 9.2;
+        p.grounded = false;
+      }
+
+      p.vy -= 22 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+
+      if (p.y <= 0) {
+        p.y = 0;
+        p.vy = 0;
+        p.grounded = true;
+      }
+
+      resolveHorizontalCollisions(p);
+
+      // Sakrash platformasi
+      for (const jp of game.jumpPads) {
+        if (Math.hypot(p.x - jp.x, p.z - jp.z) <= jp.radius && p.y < 1.2) {
+          p.vy = 16.5;
+          p.grounded = false;
+          sound.pickup();
+        }
+      }
+
+      // Jon tiklovchi platforma
+      for (const hp of game.healPads) {
+        if (Math.hypot(p.x - hp.x, p.z - hp.z) <= hp.radius && p.hp < p.maxHp) {
+          p.hp = Math.min(p.maxHp, p.hp + 24 * dt);
+          updateBottomHud();
+        }
+      }
+
+      // Tezlik platformasi (3 soniya tezlikni oshiradi va yashil rangga kiradi)
+      for (const sp of game.speedPads) {
+        if (Math.hypot(p.x - sp.x, p.z - sp.z) <= sp.radius && p.y < 1.0 && sp.activeTimer <= 0) {
+          setSpeedPadActive(sp, 3.0);
+          p.speedBoostTimer = Math.max(p.speedBoostTimer, 3.0);
+          sound.pickup();
+          showToast('⚡ Tezlik oshirildi (3s)!');
+        }
+      }
+
+      if (game.isFiring && p.fireCooldown <= 0) {
+        fireWeapon(p);
+      }
+
+      // Kamera va Poylash (Zoom)
+      const targetFov = game.isAiming ? 42 : 72;
+      camera.fov += (targetFov - camera.fov) * Math.min(1, 14 * dt);
+      camera.updateProjectionMatrix();
+
+      game.recoilOffset = Math.max(0, game.recoilOffset - 0.45 * dt);
+      game.cameraShake = Math.max(0, game.cameraShake - 1.2 * dt);
+
+      const shakeX = (Math.random() - 0.5) * game.cameraShake;
+      const shakeY = (Math.random() - 0.5) * game.cameraShake;
+
+      camera.position.set(p.x + shakeX, p.y + 1.68 + shakeY, p.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = game.yaw;
+      camera.rotation.x = game.pitch + game.recoilOffset * 0.25;
+
+      if (game.viewWeaponGroup) {
+        const bobAmp = len > 0.1 ? 0.012 : 0.003;
+        const bobT = performance.now() * 0.01;
+        const aimShiftX = game.isAiming ? -0.14 : 0;
+        const aimShiftY = game.isAiming ? 0.06 : 0;
+        game.viewWeaponGroup.position.set(
+          0.34 + aimShiftX + Math.cos(bobT * 0.5) * bobAmp,
+          -0.28 + aimShiftY + Math.abs(Math.sin(bobT)) * bobAmp,
+          -0.58 + game.recoilOffset * 0.65
+        );
+      }
+    }
+
+    function updateBots(dt) {
+      for (const f of game.fighters) {
+        if (f.isPlayer) continue;
+
+        if (!f.alive) {
+          f.respawnTimer = Math.max(0, f.respawnTimer - dt);
+          if (f.respawnTimer <= 0) respawnFighter(f);
+          continue;
+        }
+
+        if (f.speedBoostTimer > 0) f.speedBoostTimer = Math.max(0, f.speedBoostTimer - dt);
+        if (f.dashTimer > 0) f.dashTimer = Math.max(0, f.dashTimer - dt);
+        if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
+        if (f.fireCooldown > 0) f.fireCooldown = Math.max(0, f.fireCooldown - dt);
+
+        f.aiTimer -= dt;
+
+        // Eng yaqin dushmanni topish
+        let nearestEnemy = null;
+        let nearestEnemyDist = Infinity;
+        for (const other of game.fighters) {
+          if (!other.alive || other.team === f.team) continue;
+          const d = Math.hypot(other.x - f.x, other.z - f.z);
+          if (d < nearestEnemyDist) {
+            nearestEnemyDist = d;
+            nearestEnemy = other;
+          }
+        }
+
+        // Eng yaqin yadroni topish
+        let nearestCore = null;
+        let nearestCoreDist = Infinity;
+        for (const c of game.cores) {
+          const d = Math.hypot(c.x - f.x, c.z - f.z);
+          if (d < nearestCoreDist) {
+            nearestCoreDist = d;
+            nearestCore = c;
+          }
+        }
+
+        if (f.aiTimer <= 0) {
+          f.aiTimer = 0.28 + Math.random() * 0.25;
+          let tx = 0;
+          let tz = 0;
+
+          if (f.hp < f.maxHp * 0.35 && game.healPads.length > 0) {
+            const hpPad = game.healPads[0];
+            tx = hpPad.x;
+            tz = hpPad.z;
+          } else if (nearestCore && nearestCoreDist < 16) {
+            tx = nearestCore.x;
+            tz = nearestCore.z;
+          } else if (nearestEnemy) {
+            tx = nearestEnemy.x + (Math.random() - 0.5) * 6;
+            tz = nearestEnemy.z + (Math.random() - 0.5) * 6;
+          } else {
+            tx = (Math.random() - 0.5) * 40;
+            tz = (Math.random() - 0.5) * 40;
+          }
+
+          const dx = tx - f.x;
+          const dz = tz - f.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          f.aiMoveDir.x = dx / dist;
+          f.aiMoveDir.z = dz / dist;
+        }
+
+        if (nearestEnemy && nearestEnemyDist < 28) {
+          const desiredYaw = Math.atan2(nearestEnemy.x - f.x, nearestEnemy.z - f.z);
+          f.yaw = desiredYaw;
+          if (f.fireCooldown <= 0 && nearestEnemyDist < 24) {
+            fireWeapon(f);
+          }
+        } else {
+          f.yaw = Math.atan2(f.aiMoveDir.x, f.aiMoveDir.z);
+        }
+
+        const botSpeed = (f.speedBoostTimer > 0 ? 9.6 : 5.6);
+        f.vx += (f.aiMoveDir.x * botSpeed - f.vx) * Math.min(1, 10 * dt);
+        f.vz += (f.aiMoveDir.z * botSpeed - f.vz) * Math.min(1, 10 * dt);
+        f.vy -= 22 * dt;
+
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.z += f.vz * dt;
+
+        if (f.y <= 0) {
+          f.y = 0;
+          f.vy = 0;
+          f.grounded = true;
+        }
+
+        resolveHorizontalCollisions(f);
+
+        for (const sp of game.speedPads) {
+          if (Math.hypot(f.x - sp.x, f.z - sp.z) <= sp.radius && f.y < 1.0 && sp.activeTimer <= 0) {
+            setSpeedPadActive(sp, 3.0);
+            f.speedBoostTimer = Math.max(f.speedBoostTimer, 3.0);
+          }
+        }
+
+        if (f.visuals && f.visuals.group) {
+          f.visuals.group.visible = true;
+          f.visuals.group.position.set(f.x, f.y, f.z);
+          f.visuals.group.rotation.y = f.yaw;
+          const walkPhase = performance.now() * 0.012;
+          const moving = Math.hypot(f.vx, f.vz) > 0.6;
+          const swing = moving ? Math.sin(walkPhase) * 0.55 : 0;
+          f.visuals.leftLeg.rotation.x = swing;
+          f.visuals.rightLeg.rotation.x = -swing;
+          f.visuals.leftArm.rotation.x = -swing * 0.6;
+          f.visuals.rightArm.rotation.x = swing * 0.6;
+        }
+      }
+    }
+
+    function updateCoresAndLoots(dt) {
+      // Tezlik platformalari taymerini yangilash
+      for (const sp of game.speedPads) {
+        if (sp.activeTimer > 0) {
+          sp.activeTimer -= dt;
+          if (sp.activeTimer <= 0) {
+            resetSpeedPadVisual(sp);
+          }
+        }
+      }
+
+      // Energiya yadrolari
+      for (let i = game.cores.length - 1; i >= 0; i--) {
+        const c = game.cores[i];
+        c.bobPhase += dt * 3.2;
+        c.coreMesh.position.y = 1.05 + Math.sin(c.bobPhase) * 0.18;
+        c.coreMesh.rotation.y += dt * 2.4;
+
+        for (const f of game.fighters) {
+          if (!f.alive) continue;
+          if (Math.hypot(f.x - c.x, f.z - c.z) <= 1.55) {
+            f.carriedCores += c.value;
+            addTeamScore(f.team, c.value);
+            if (f.isPlayer) {
+              sound.pickup();
+              profile.coins += 15;
+              saveProfileToStorage();
+              game.playerCoresCollected += 1;
+              showToast('⚡ Energiya Yadro olindi! +1 Ochko & +15 🪙');
+              updateBottomHud();
+            }
+            dynamicGroup.remove(c.mesh);
+            game.cores.splice(i, 1);
+            break;
+          }
+        }
+      }
+
+      if (game.cores.length < 7) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 4 + Math.random() * 24;
+        spawnCore(Math.cos(a) * r, Math.sin(a) * r, 1);
+      }
+
+      // PUBG Lootlar
+      for (let i = game.loots.length - 1; i >= 0; i--) {
+        const l = game.loots[i];
+        l.mesh.rotation.y += dt * 1.4;
+
+        for (const f of game.fighters) {
+          if (!f.alive) continue;
+          if (Math.hypot(f.x - l.x, f.z - l.z) <= l.radius) {
+            if (l.kind === 'medkit') {
+              f.hp = Math.min(f.maxHp, f.hp + 45);
+              if (f.isPlayer) { sound.pickup(); showToast('💚 Medkit: +45 Jon'); updateBottomHud(); }
+            } else if (l.kind === 'armor') {
+              f.armor = Math.min(100, (f.armor || 0) + 50);
+              if (f.isPlayer) { sound.pickup(); showToast('🛡️ Zirh: +50 Qalqon'); updateBottomHud(); }
+            } else if (l.kind === 'boost') {
+              f.speedBoostTimer = Math.max(f.speedBoostTimer, 5.0);
+              f.hp = Math.min(f.maxHp, f.hp + 15);
+              if (f.isPlayer) { sound.pickup(); showToast('⚡ Energiya ichimligi: Tezlik & +15 Jon'); updateBottomHud(); }
+            } else if (l.kind === 'airdrop') {
+              f.hp = f.maxHp;
+              f.armor = 100;
+              f.grenades = (f.grenades || 0) + 2;
+              addTeamScore(f.team, 2);
+              if (f.isPlayer) {
+                sound.pickup();
+                profile.coins += 50;
+                saveProfileToStorage();
+                showToast('🎁 AIRDROP! To‘liq Jon/Zirh, +2 Granata, +50 🪙');
+                updateBottomHud();
+              }
+            } else {
+              addTeamScore(f.team, 1);
+              if (f.isPlayer) {
+                sound.pickup();
+                profile.coins += 20;
+                saveProfileToStorage();
+                showToast('📦 Ta’minot qutisi! +20 🪙 va +1 ochko');
+                updateBottomHud();
+              }
+            }
+
+            dynamicGroup.remove(l.mesh);
+            game.loots.splice(i, 1);
+            break;
+          }
+        }
+      }
+
+      game.lootSpawnTimer -= dt;
+      if (game.lootSpawnTimer <= 0 && game.loots.length < 8) {
+        game.lootSpawnTimer = 6.5;
+        spawnLoot();
+      }
+
+      game.airdropTimer -= dt;
+      if (game.airdropTimer <= 0) {
+        game.airdropTimer = 32;
+        const a = Math.random() * Math.PI * 2;
+        const r = 6 + Math.random() * 18;
+        spawnLoot('airdrop', { x: Math.cos(a) * r, z: Math.sin(a) * r });
+        showToast('✈️ Yangi AIRDROP qutisi tushirildi!');
+      }
+
+      // Xavfsiz zona
+      if (game.zoneRadius > game.zoneTargetRadius) {
+        game.zoneRadius = Math.max(game.zoneTargetRadius, game.zoneRadius - 0.45 * dt);
+        if (game.zoneMesh) game.zoneMesh.scale.setScalar(game.zoneRadius);
+      }
+
+      game.zoneDamageTimer += dt;
+      if (game.zoneDamageTimer >= 1.0) {
+        game.zoneDamageTimer = 0;
+        game.fighters.forEach(f => {
+          if (!f.alive) return;
+          if (Math.hypot(f.x, f.z) > game.zoneRadius) {
+            applyDamage(f, 8, null);
+          }
+        });
+      }
+    }
+
+    function drawMinimap() {
+      const mm = document.getElementById('pubg-minimap');
+      if (!mm) return;
+      const ctx = mm.getContext('2d');
+      const w = mm.width;
+      const h = mm.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.fillStyle = '#060d1f';
+      ctx.fillRect(0, 0, w, h);
+
+      const toMapX = x => ((x + 48) / 96) * w;
+      const toMapY = z => ((z + 48) / 96) * h;
+
+      // Xavfsiz zona
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, (game.zoneRadius / 96) * w, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Yadrolar
+      ctx.fillStyle = '#facc15';
+      game.cores.forEach(c => {
+        ctx.fillRect(toMapX(c.x) - 1.5, toMapY(c.z) - 1.5, 3, 3);
+      });
+
+      // Jangchilar
+      game.fighters.forEach(f => {
+        if (!f.alive) return;
+        ctx.fillStyle = f.team === 'blue' ? (f.isPlayer ? '#22d3ee' : '#64748b') : '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(toMapX(f.x), toMapY(f.z), f.isPlayer ? 3.5 : 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function updateBottomHud() {
+      const p = game.player;
+      if (!p) return;
+      const { wDef, sDef } = getWeaponAndSkin(p.weaponId, p.skinId);
+
+      const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
+      document.getElementById('hud-hp-text').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+      document.getElementById('hud-hp-bar').style.width = `${hpPct}%`;
+      document.getElementById('hud-carried-cores').textContent = p.carriedCores || 0;
+      document.getElementById('hud-armor-text').textContent = Math.floor(p.armor || 0);
+      document.getElementById('hud-grenade-count').textContent = p.grenades || 0;
+      document.getElementById('hud-weapon-name').textContent = wDef.name.toUpperCase();
+      document.getElementById('hud-skin-name').textContent = sDef.name;
+      document.getElementById('hud-coins').textContent = profile.coins;
+
+      const aimBadge = document.getElementById('hud-aim-badge');
+      if (aimBadge) {
+        if (game.isAiming) {
+          aimBadge.textContent = '🎯 POYLANMOQDA';
+          aimBadge.className = 'text-xs font-bold px-2 py-0.5 rounded-md bg-amber-500/25 text-amber-300 border border-amber-400/40';
+        } else {
+          aimBadge.textContent = 'O‘ng tugma: Poylash';
+          aimBadge.className = 'text-xs font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300';
+        }
+      }
+    }
+
+    // =========================================================================
+    // 12. LOBBI, DO'KON, 3D PREVYULAR VA O'YINNI BOSHQARISH
+    // =========================================================================
+    function switchTab(tabName) {
+      document.querySelectorAll('.lobby-tab-btn').forEach(btn => {
+        const isSel = btn.getAttribute('data-tab') === tabName;
+        btn.className = isSel
+          ? 'lobby-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 transition cursor-pointer'
+          : 'lobby-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 hover:border-slate-600 transition cursor-pointer';
+      });
+      document.querySelectorAll('.lobby-tab-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== `tab-${tabName}`);
+      });
+    }
+    window.switchTab = switchTab;
+
+    function addBonusCoins() {
+      profile.coins += 250;
+      saveProfileToStorage();
+      sound.pickup();
+      showToast('+250 Tanga qo‘shildi!');
+      refreshShopAndLobbyUI();
+    }
+    window.addBonusCoins = addBonusCoins;
+
+    function selectCharacter(charId) {
+      profile.selectedCharId = charId;
+      saveProfileToStorage();
+      if (game.player) {
+        const cDef = CHARACTERS.find(c => c.id === charId) || CHARACTERS[0];
+        game.player.charId = cDef.id;
+        game.player.maxHp = cDef.maxHp;
+        game.player.hp = cDef.maxHp;
+      }
+      refreshShopAndLobbyUI();
+    }
+    window.selectCharacter = selectCharacter;
+
+    function handleOutfitAction(outfitId) {
+      const item = OUTFITS.find(o => o.id === outfitId);
+      if (!item) return;
+
+      if (profile.ownedOutfits.includes(outfitId)) {
+        profile.selectedOutfitId = outfitId;
+        saveProfileToStorage();
+        rebuildPlayerVisuals();
+        showToast(`"${item.name}" kiyimi kiydirildi!`);
+      } else {
+        if (profile.coins < item.price) {
+          showToast('Tanga yetarli emas! "+250 Tanga" bosing.');
+          return;
+        }
+        profile.coins -= item.price;
+        profile.ownedOutfits.push(outfitId);
+        profile.selectedOutfitId = outfitId;
+        saveProfileToStorage();
+        sound.pickup();
+        rebuildPlayerVisuals();
+        showToast(`"${item.name}" sotib olindi va kiydirildi!`);
+      }
+      refreshShopAndLobbyUI();
+    }
+    window.handleOutfitAction = handleOutfitAction;
+
+    function selectWeapon(weaponId) {
+      profile.selectedWeaponId = weaponId;
+      saveProfileToStorage();
+      if (game.player) game.player.weaponId = weaponId;
+      rebuildPlayerVisuals();
+      refreshShopAndLobbyUI();
+    }
+    window.selectWeapon = selectWeapon;
+
+    function handleSkinAction(skinId) {
+      const skin = WEAPON_SKINS.find(s => s.id === skinId);
+      if (!skin) return;
+
+      if (profile.ownedSkins.includes(skinId)) {
+        profile.selectedSkinId = skinId;
+        saveProfileToStorage();
+        rebuildPlayerVisuals();
+        showToast(`"${skin.name}" qurol skini tanlandi!`);
+      } else {
+        if (profile.coins < skin.price) {
+          showToast('Tanga yetarli emas! "+250 Tanga" bosing.');
+          return;
+        }
+        profile.coins -= skin.price;
+        profile.ownedSkins.push(skinId);
+        profile.selectedSkinId = skinId;
+        saveProfileToStorage();
+        sound.pickup();
+        rebuildPlayerVisuals();
+        showToast(`"${skin.name}" skini sotib olindi!`);
+      }
+      refreshShopAndLobbyUI();
+    }
+    window.handleSkinAction = handleSkinAction;
+
+    function toggleGraphicsQuality() {
+      profile.ultraGraphics = !profile.ultraGraphics;
+      saveProfileToStorage();
+      renderer.shadowMap.enabled = profile.ultraGraphics;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.ultraGraphics ? 2 : 1));
+      const label = profile.ultraGraphics ? 'ULTRA' : 'YUQORI';
+      document.getElementById('hud-quality-label').textContent = label;
+      document.getElementById('modal-quality-label').textContent = label;
+      showToast(`Grafika rejimi: ${label}`);
+    }
+    window.toggleGraphicsQuality = toggleGraphicsQuality;
+
+    function renderCrosshairSvg() {
+      const svg = document.getElementById('crosshair-svg');
+      if (!svg) return;
+      const col = profile.crosshairColor;
+      const st = profile.crosshairStyle;
+
+      if (st === 'dot') {
+        svg.innerHTML = `<circle cx="32" cy="32" r="4" fill="${col}" />`;
+      } else if (st === 'circle') {
+        svg.innerHTML = `
+          <circle cx="32" cy="32" r="13" stroke="${col}" stroke-width="2" fill="none" />
+          <circle cx="32" cy="32" r="2.2" fill="${col}" />
+        `;
+      } else if (st === 'chevron') {
+        svg.innerHTML = `
+          <polyline points="23,24 32,16 41,24" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+          <circle cx="32" cy="32" r="2" fill="${col}" />
+        `;
+      } else {
+        svg.innerHTML = `
+          <line x1="32" y1="12" x2="32" y2="23" stroke="${col}" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="32" y1="41" x2="32" y2="52" stroke="${col}" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="12" y1="32" x2="23" y2="32" stroke="${col}" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="41" y1="32" x2="52" y2="32" stroke="${col}" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="32" cy="32" r="2" fill="${col}" />
+        `;
+      }
+    }
+
+    let previewCharGroup = null;
+    let previewWeaponGroup = null;
+    let charPreviewRenderer = null;
+    let weaponPreviewRenderer = null;
+    let charPreviewScene = null;
+    let weaponPreviewScene = null;
+    let charPreviewCam = null;
+    let weaponPreviewCam = null;
+
+    function initPreviews() {
+      const cCanvas = document.getElementById('char-preview-canvas');
+      if (cCanvas) {
+        charPreviewRenderer = new THREE.WebGLRenderer({ canvas: cCanvas, alpha: true, antialias: true });
+        charPreviewScene = new THREE.Scene();
+        charPreviewCam = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
+        charPreviewCam.position.set(0, 1.65, 4.4);
+        charPreviewCam.lookAt(0, 1.35, 0);
+        charPreviewScene.add(new THREE.HemisphereLight('#bae6fd', '#0f172a', 1.2));
+        const l1 = new THREE.DirectionalLight('#ffffff', 1.4);
+        l1.position.set(3, 5, 4);
+        charPreviewScene.add(l1);
+      }
+
+      const wCanvas = document.getElementById('weapon-preview-canvas');
+      if (wCanvas) {
+        weaponPreviewRenderer = new THREE.WebGLRenderer({ canvas: wCanvas, alpha: true, antialias: true });
+        weaponPreviewScene = new THREE.Scene();
+        weaponPreviewCam = new THREE.PerspectiveCamera(40, 1, 0.1, 30);
+        weaponPreviewCam.position.set(0.5, 0.25, 2.2);
+        weaponPreviewCam.lookAt(0, 0, 0);
+        weaponPreviewScene.add(new THREE.HemisphereLight('#e2e8f0', '#0f172a', 1.2));
+        const l2 = new THREE.DirectionalLight('#ffffff', 1.5);
+        l2.position.set(2, 4, 3);
+        weaponPreviewScene.add(l2);
+      }
+
+      rebuildPreviewModels();
+    }
+
+    function rebuildPreviewModels() {
+      if (charPreviewScene) {
+        if (previewCharGroup) charPreviewScene.remove(previewCharGroup);
+        const dummy = {
+          team: 'blue',
+          x: 0,
+          y: 0,
+          z: 0,
+          charId: profile.selectedCharId,
+          outfitId: profile.selectedOutfitId,
+          weaponId: profile.selectedWeaponId,
+          skinId: profile.selectedSkinId
+        };
+        const built = buildFighterMesh(dummy);
+        previewCharGroup = built.group;
+        charPreviewScene.add(previewCharGroup);
+      }
+
+      if (weaponPreviewScene) {
+        if (previewWeaponGroup) weaponPreviewScene.remove(previewWeaponGroup);
+        previewWeaponGroup = buildWeaponMesh(profile.selectedWeaponId, profile.selectedSkinId, 1.15);
+        weaponPreviewScene.add(previewWeaponGroup);
+      }
+    }
+
+    function refreshShopAndLobbyUI() {
+      document.getElementById('lobby-coins').textContent = profile.coins;
+      document.getElementById('hud-coins').textContent = profile.coins;
+
+      const notesEl = document.getElementById('dev-notes-input');
+      if (notesEl && document.activeElement !== notesEl) {
+        notesEl.value = profile.devNotes || '';
+      }
+      saveProfileToStorage();
+
+      const cDef = CHARACTERS.find(c => c.id === profile.selectedCharId) || CHARACTERS[0];
+      const oDef = OUTFITS.find(o => o.id === profile.selectedOutfitId) || OUTFITS[0];
+      document.getElementById('preview-char-title').textContent = cDef.name;
+      document.getElementById('preview-outfit-title').textContent = `Kiyim: ${oDef.name}`;
+      document.getElementById('preview-char-desc').textContent = cDef.desc;
+
+      const charList = document.getElementById('character-list');
+      charList.innerHTML = '';
+      CHARACTERS.forEach(c => {
+        const sel = profile.selectedCharId === c.id;
+        const btn = document.createElement('button');
+        btn.onclick = () => selectCharacter(c.id);
+        btn.className = `p-3 rounded-2xl border text-left transition cursor-pointer ${
+          sel
+            ? 'bg-cyan-500/15 border-cyan-400 shadow-lg shadow-cyan-500/10'
+            : 'bg-slate-950/75 border-slate-800 hover:border-slate-600'
+        }`;
+        btn.innerHTML = `
+          <div class="font-display text-base font-bold text-white">${c.name}</div>
+          <div class="text-[11px] text-slate-400 mt-1">❤️ ${c.maxHp} • ⚡ ${c.speed}</div>
+        `;
+        charList.appendChild(btn);
+      });
+
+      const outfitList = document.getElementById('outfit-list');
+      outfitList.innerHTML = '';
+      OUTFITS.forEach(o => {
+        const owned = profile.ownedOutfits.includes(o.id);
+        const equipped = profile.selectedOutfitId === o.id;
+        const card = document.createElement('div');
+        card.className = `p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${
+          equipped ? 'bg-amber-500/10 border-amber-400/60' : 'bg-slate-950/75 border-slate-800'
+        }`;
+        card.innerHTML = `
+          <div>
+            <div class="font-display text-base font-bold text-white">${o.name}</div>
+            <div class="text-[11px] text-slate-400">${o.badge} • ${o.price === 0 ? 'Bepul' : `${o.price} 🪙`}</div>
+          </div>
+          <button onclick="handleOutfitAction('${o.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            equipped
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+              : owned
+              ? 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40'
+              : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+          }">
+            ${equipped ? 'Kiyilgan' : owned ? 'Kiying' : `${o.price} 🪙`}
+          </button>
+        `;
+        outfitList.appendChild(card);
+      });
+
+      const wDef = WEAPONS.find(w => w.id === profile.selectedWeaponId) || WEAPONS[0];
+      const sDef = WEAPON_SKINS.find(s => s.id === profile.selectedSkinId) || WEAPON_SKINS[0];
+      document.getElementById('preview-weapon-name').textContent = wDef.name;
+      document.getElementById('preview-skin-name').textContent = `Skin: ${sDef.name}`;
+      document.getElementById('preview-weapon-stats').textContent = `Zarar: ${wDef.damage}`;
+      document.getElementById('preview-weapon-desc').textContent = wDef.desc;
+
+      const weaponList = document.getElementById('weapon-list');
+      weaponList.innerHTML = '';
+      WEAPONS.forEach(w => {
+        const sel = profile.selectedWeaponId === w.id;
+        const btn = document.createElement('button');
+        btn.onclick = () => selectWeapon(w.id);
+        btn.className = `p-3 rounded-2xl border text-left transition cursor-pointer ${
+          sel
+            ? 'bg-cyan-500/15 border-cyan-400'
+            : 'bg-slate-950/75 border-slate-800 hover:border-slate-600'
+        }`;
+        btn.innerHTML = `
+          <div class="font-display text-base font-bold text-white">[${w.keyNum}] ${w.name}</div>
+          <div class="text-[11px] text-slate-400 mt-1">Zarar: ${w.damage}</div>
+        `;
+        weaponList.appendChild(btn);
+      });
+
+      const skinList = document.getElementById('weapon-skin-list');
+      skinList.innerHTML = '';
+      WEAPON_SKINS.forEach(sk => {
+        const owned = profile.ownedSkins.includes(sk.id);
+        const equipped = profile.selectedSkinId === sk.id;
+        const card = document.createElement('div');
+        card.className = `p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${
+          equipped ? 'bg-fuchsia-500/10 border-fuchsia-400/60' : 'bg-slate-950/75 border-slate-800'
+        }`;
+        card.innerHTML = `
+          <div>
+            <div class="font-display text-base font-bold text-white">${sk.name}</div>
+            <div class="text-[11px] text-slate-400">${sk.price === 0 ? 'Standart' : `${sk.price} 🪙`}</div>
+          </div>
+          <button onclick="handleSkinAction('${sk.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            equipped
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+              : owned
+              ? 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40'
+              : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+          }">
+            ${equipped ? 'Tanlangan' : owned ? 'Tanlash' : `${sk.price} 🪙`}
+          </button>
+        `;
+        skinList.appendChild(card);
+      });
+
+      const styleBox = document.getElementById('crosshair-style-list');
+      styleBox.innerHTML = '';
+      CROSSHAIR_STYLES.forEach(st => {
+        const active = profile.crosshairStyle === st.id;
+        const b = document.createElement('button');
+        b.onclick = () => {
+          profile.crosshairStyle = st.id;
+          saveProfileToStorage();
+          renderCrosshairSvg();
+          refreshShopAndLobbyUI();
+        };
+        b.className = `py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+          active ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400' : 'bg-slate-900 text-slate-300 border-slate-700'
+        }`;
+        b.textContent = st.label;
+        styleBox.appendChild(b);
+      });
+
+      const colorBox = document.getElementById('crosshair-color-list');
+      colorBox.innerHTML = '';
+      CROSSHAIR_COLORS.forEach(cc => {
+        const active = profile.crosshairColor === cc.id;
+        const b = document.createElement('button');
+        b.onclick = () => {
+          profile.crosshairColor = cc.id;
+          saveProfileToStorage();
+          renderCrosshairSvg();
+          refreshShopAndLobbyUI();
+        };
+        b.className = `w-8 h-8 rounded-full border-2 transition cursor-pointer ${
+          active ? 'scale-110 border-white shadow-lg' : 'border-slate-700 opacity-80 hover:opacity-100'
+        }`;
+        b.style.backgroundColor = cc.id;
+        colorBox.appendChild(b);
+      });
+
+      renderCrosshairSvg();
+      rebuildPreviewModels();
+    }
+
+    function startOrResumeMatch() {
+      sound.ensure();
+      game.active = true;
+      game.pausedInLobby = false;
+      document.getElementById('lobby-modal').classList.add('hidden');
+      document.getElementById('match-end-modal').classList.add('hidden');
+      document.getElementById('game-hud').classList.remove('hidden');
+      document.getElementById('bottom-hud').classList.remove('hidden');
+      document.getElementById('crosshair-wrap').classList.remove('hidden');
+      rebuildPlayerVisuals();
+      try {
+        if (canvas.requestPointerLock) canvas.requestPointerLock();
+      } catch (_) {}
+    }
+    window.startOrResumeMatch = startOrResumeMatch;
+
+    function openLobbyModal() {
+      game.pausedInLobby = true;
+      game.isFiring = false;
+      game.isAiming = false;
+      document.getElementById('scope-vignette').style.opacity = '0';
+      document.getElementById('crosshair-wrap').classList.remove('aiming');
+      document.getElementById('lobby-modal').classList.remove('hidden');
+      refreshShopAndLobbyUI();
+      try {
+        if (document.exitPointerLock) document.exitPointerLock();
+      } catch (_) {}
+    }
+    window.openLobbyModal = openLobbyModal;
+
+    function finishMatch() {
+      if (game.matchOver) return;
+      game.matchOver = true;
+      game.active = false;
+      game.isFiring = false;
+      game.isAiming = false;
+      document.getElementById('scope-vignette').style.opacity = '0';
+
+      const blueWon = game.blueScore >= game.redScore;
+      profile.coins += blueWon ? 120 : 40;
+      saveProfileToStorage();
+      refreshShopAndLobbyUI();
+
+      document.getElementById('end-title').textContent = blueWon
+        ? 'QORA JAMOA G‘ALABA QOZONDI!'
+        : 'OQ JAMOA G‘ALABA QOZONDI!';
+      document.getElementById('end-subtitle').textContent = blueWon
+        ? 'Ajoyib jamoaviy harakat! +120 Tanga mukofot berildi.'
+        : 'Yaxshi jang! +40 Tanga mukofot berildi.';
+      document.getElementById('end-blue-score').textContent = game.blueScore;
+      document.getElementById('end-red-score').textContent = game.redScore;
+      document.getElementById('end-player-kills').textContent = game.playerKills;
+      document.getElementById('end-player-cores').textContent = game.playerCoresCollected;
+      document.getElementById('match-end-modal').classList.remove('hidden');
+
+      try {
+        if (document.exitPointerLock) document.exitPointerLock();
+      } catch (_) {}
+    }
+
+    function restartMatch() {
+      game.matchOver = false;
+      game.blueScore = 0;
+      game.redScore = 0;
+      game.matchTime = 180;
+      game.zoneRadius = 42;
+      game.zoneTargetRadius = 11;
+      game.playerKills = 0;
+      game.playerCoresCollected = 0;
+      game.projectiles.forEach(p => dynamicGroup.remove(p.mesh));
+      game.projectiles = [];
+      game.grenades.forEach(g => dynamicGroup.remove(g.mesh));
+      game.grenades = [];
+      game.effects.forEach(ef => {
+        dynamicGroup.remove(ef.ring);
+        ef.sparks.forEach(sp => dynamicGroup.remove(sp.mesh));
+      });
+      game.effects = [];
+
+      document.getElementById('hud-blue-score').textContent = '0';
+      document.getElementById('hud-red-score').textContent = '0';
+      document.getElementById('hud-player-kills').textContent = '0';
+      document.getElementById('respawn-overlay').classList.add('hidden');
+      document.getElementById('match-end-modal').classList.add('hidden');
+
+      buildArena();
+      seedInitialCores();
+      seedPubgLoots();
+      initFighters();
+      startOrResumeMatch();
+      showToast('🔄 Jang qaytadan boshlandi!');
+    }
+    window.restartMatch = restartMatch;
+
+    function closeEndAndOpenLobby() {
+      document.getElementById('match-end-modal').classList.add('hidden');
+      openLobbyModal();
+    }
+    window.closeEndAndOpenLobby = closeEndAndOpenLobby;
+
+    // =========================================================================
+    // 13. HODISALAR VA ASOSIY ANIMATSIYA SIKLI
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.addEventListener('blur', () => {
+      game.keys = {};
+      game.isFiring = false;
+      game.isAiming = false;
+      document.getElementById('scope-vignette').style.opacity = '0';
+      document.getElementById('crosshair-wrap').classList.remove('aiming');
+    });
+
+    window.addEventListener('keydown', e => {
+      game.keys[e.code] = true;
+
+      if (e.code === 'Escape') {
+        if (!document.getElementById('lobby-modal').classList.contains('hidden')) {
+          startOrResumeMatch();
+        } else if (game.active) {
+          openLobbyModal();
+        }
+      }
+
+      if (e.code === 'KeyR' && !e.repeat) {
+        if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+        restartMatch();
+      }
+
+      if (!game.active || game.pausedInLobby || game.matchOver) return;
+
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        if (game.player) triggerDash(game.player);
+      }
+      if (e.code === 'KeyG' && !e.repeat) {
+        throwGrenade();
+      }
+      if (e.code === 'Digit1') selectWeapon('rifle');
+      if (e.code === 'Digit2') selectWeapon('sniper');
+      if (e.code === 'Digit3') selectWeapon('scatter');
+    });
+
+    window.addEventListener('keyup', e => {
+      game.keys[e.code] = false;
+    });
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    canvas.addEventListener('mousedown', e => {
+      if (!game.active || game.pausedInLobby || game.matchOver) return;
+      sound.ensure();
+      if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+        try { canvas.requestPointerLock(); } catch (_) {}
+      }
+      if (e.button === 0) {
+        game.isFiring = true;
+        if (game.player && game.player.fireCooldown <= 0) fireWeapon(game.player);
+      } else if (e.button === 2) {
+        game.isAiming = true;
+        document.getElementById('scope-vignette').style.opacity = '1';
+        document.getElementById('crosshair-wrap').classList.add('aiming');
+        updateBottomHud();
+      }
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (e.button === 0) game.isFiring = false;
+      if (e.button === 2) {
+        game.isAiming = false;
+        document.getElementById('scope-vignette').style.opacity = '0';
+        document.getElementById('crosshair-wrap').classList.remove('aiming');
+        updateBottomHud();
+      }
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (!game.active || game.pausedInLobby || game.matchOver) return;
+      if (document.pointerLockElement === canvas || game.isFiring) {
+        const sens = game.isAiming ? 0.0014 : 0.0024;
+        game.yaw -= e.movementX * sens;
+        game.pitch = Math.max(-1.15, Math.min(1.25, game.pitch - e.movementY * sens));
+      }
+    });
+
+    // Mobil tugmalar
+    document.querySelectorAll('.touch-btn').forEach(btn => {
+      const code = btn.getAttribute('data-key');
+      btn.addEventListener('touchstart', e => { e.preventDefault(); game.keys[code] = true; }, { passive: false });
+      btn.addEventListener('touchend', e => { e.preventDefault(); game.keys[code] = false; }, { passive: false });
+    });
+
+    const mShoot = document.getElementById('mobile-shoot-btn');
+    if (mShoot) {
+      mShoot.addEventListener('touchstart', e => { e.preventDefault(); game.isFiring = true; }, { passive: false });
+      mShoot.addEventListener('touchend', e => { e.preventDefault(); game.isFiring = false; }, { passive: false });
+    }
+
+    const mAim = document.getElementById('mobile-aim-btn');
+    if (mAim) {
+      mAim.addEventListener('touchstart', e => {
+        e.preventDefault();
+        game.isAiming = !game.isAiming;
+        document.getElementById('scope-vignette').style.opacity = game.isAiming ? '1' : '0';
+        document.getElementById('crosshair-wrap').classList.toggle('aiming', game.isAiming);
+        updateBottomHud();
+      }, { passive: false });
+    }
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (game.active && !game.pausedInLobby && !game.matchOver) {
+        game.matchTime = Math.max(0, game.matchTime - dt);
+        const mins = Math.floor(game.matchTime / 60);
+        const secs = Math.floor(game.matchTime % 60);
+        const timerEl = document.getElementById('hud-timer');
+        if (timerEl) {
+          timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+        if (game.matchTime <= 0) {
+          finishMatch();
+        }
+
+        updatePlayer(dt);
+        updateBots(dt);
+        updateCoresAndLoots(dt);
+        updateProjectiles(dt);
+        updateGrenades(dt);
+        updateEffects(dt);
+        drawMinimap();
+      } else if (!game.active) {
+        // Lobbi fonida kamera sekin aylanib turadi
+        const t = now * 0.00025;
+        camera.position.set(Math.cos(t) * 28, 13, Math.sin(t) * 28);
+        camera.lookAt(0, 1.5, 0);
+      }
+
+      if (charPreviewRenderer && charPreviewScene && charPreviewCam && previewCharGroup) {
+        previewCharGroup.rotation.y += dt * 0.85;
+        const rect = charPreviewRenderer.domElement.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          charPreviewRenderer.setSize(rect.width, rect.height, false);
+          charPreviewCam.aspect = rect.width / rect.height;
+          charPreviewCam.updateProjectionMatrix();
+          charPreviewRenderer.render(charPreviewScene, charPreviewCam);
+        }
+      }
+
+      if (weaponPreviewRenderer && weaponPreviewScene && weaponPreviewCam && previewWeaponGroup) {
+        weaponPreviewGroup.rotation.y += dt * 1.1;
+        const rect = weaponPreviewRenderer.domElement.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          weaponPreviewRenderer.setSize(rect.width, rect.height, false);
+          weaponPreviewCam.aspect = rect.width / rect.height;
+          weaponPreviewCam.updateProjectionMatrix();
+          weaponPreviewRenderer.render(weaponPreviewScene, weaponPreviewCam);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      loadProfileFromStorage();
+      renderer.shadowMap.enabled = profile.ultraGraphics;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.ultraGraphics ? 2 : 1));
+      const qLabel = profile.ultraGraphics ? 'ULTRA' : 'YUQORI';
+      document.getElementById('hud-quality-label').textContent = qLabel;
+      document.getElementById('modal-quality-label').textContent = qLabel;
+
+      buildArena();
+      seedInitialCores();
+      seedPubgLoots();
+      initFighters();
+      refreshShopAndLobbyUI();
+      initPreviews();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
